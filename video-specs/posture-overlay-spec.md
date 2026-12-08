@@ -1,6 +1,6 @@
 # Posture video overlay — saved spec
 
-Status: **ON HOLD. Waiting for the video upload.** Nothing has been built yet. All questions answered.
+Status: **Built** from IMG_6903.mov (uploaded 2026-12-08). Scripts and how to rerun them: [`posture-overlay/`](posture-overlay/README.md).
 
 ## Original request (verbatim)
 
@@ -55,6 +55,17 @@ Status: **ON HOLD. Waiting for the video upload.** Nothing has been built yet. A
   - If the app won't take a file that big: a Google Drive or Dropbox link set to "anyone with the link".
     Those sites are blocked by the current network settings, so the user will have to approve access when the link arrives.
 
-## Next step
+## What was built
 
-Upload the video, then build the overlay to this spec.
+- Video: seated dumbbell shoulder press, filmed from the side, 25.2 s, 2160x3840, 59.94 fps, HDR (HLG / Dolby Vision 8.4).
+- The user asked mid-build: **don't change video quality and size**. The output keeps 2160x3840, 59.94 fps
+  and 10-bit HDR (HLG). It is HEVC at CRF 14 (about 55–60 Mbit/s, visually lossless), and the
+  original audio is copied untouched. The Dolby Vision layer is not carried over, so it plays as HLG HDR.
+- Title: Inter Display Black, 150 px, white, three lines (`DON'T` / `MAKE THIS` / `MISTAKE!`),
+  right-aligned at x=2075, centered at y=1620 (the empty wall between the dumbbell and the knees).
+- Labels: same font, 104 px, same place, as four lines (`CORE` / status, then `LOWER BACK` / status),
+  so they fit beside the body. Red #FF2D2D, green #28D75A. All text has a soft shadow. The red-phase
+  status words have a white outline (needed for the black `ACTIVE`, applied to the whole word for consistency).
+- Line: 24 px along the back, set 24 px in from the edge so it sits on the shirt. Dots of radius 30 with
+  a white ring at the hips and at the base of the neck.
+- Cuts are instant at 2.5 s (title out, line and labels in) and at 14.0 s (red to green).

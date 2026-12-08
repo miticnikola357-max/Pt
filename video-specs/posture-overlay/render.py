@@ -1,0 +1,243 @@
+"""Draw the posture overlay onto the original 4K HDR video.
+
+The frames stay in their original HDR (HLG, BT.2020, 10-bit) form: the graphics are
+converted to HLG colors (SDR white -> 75% HLG, as broadcast graphics are) and blended
+straight into the Y'CbCr planes, so everything outside the graphics is untouched.
+
+  python render.py VIDEO WORK preview OUTDIR t1 t2 ...   -> PNG previews (tone-mapped for viewing)
+  python render.py VIDEO WORK full OUT.mp4               -> the finished video
+"""
+import json, subprocess, sys
+import numpy as np, cv2
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from scipy.interpolate import CubicSpline
+
+SRC, WORK = sys.argv[1], sys.argv[2]
+W, H = 2160, 3840                 # upright 4K frame
+FPS = 60000 / 1001
+T_TITLE_END = 2.5                 # title alone until here
+T_SWITCH = 14.0                   # red -> green
+FONT = '/usr/share/fonts/opentype/inter/InterDisplay-Black.otf'
+
+RED = (255, 45, 45)
+GREEN = (40, 215, 90)
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+
+# ---------------------------------------------------------------- colour (SDR -> HLG)
+M709_2020 = np.array([[0.6274, 0.3293, 0.0433], [0.0691, 0.9195, 0.0114], [0.0164, 0.0880, 0.8956]])
+
+
+def hlg_ycc(rgb8):
+    """SDR (BT.709) colour -> 10-bit limited-range BT.2020 HLG Y'CbCr (BT.2408 graphics mapping)."""
+    v = np.asarray(rgb8, float) / 255.0
+    lin = M709_2020 @ (v ** 2.4)                  # display light, 1.0 = SDR white
+    fd = lin * 203.0 / 1000.0                     # SDR white at 203 nits on a 1000-nit HLG display
+    yd = 0.2627 * fd[0] + 0.6780 * fd[1] + 0.0593 * fd[2]
+    es = fd * (yd ** ((1 - 1.2) / 1.2)) if yd > 0 else fd   # inverse HLG OOTF (system gamma 1.2)
+    a, b, c = 0.17883277, 0.28466892, 0.55991073
+    e = np.where(es <= 1 / 12, np.sqrt(3 * es), a * np.log(np.maximum(12 * es - b, 1e-9)) + c)
+    y = 0.2627 * e[0] + 0.6780 * e[1] + 0.0593 * e[2]
+    cb, cr = (e[2] - y) / 1.8814, (e[0] - y) / 1.4746
+    return np.array([64 + 876 * y, 512 + 896 * cb, 512 + 896 * cr], np.float32)
+
+
+# ---------------------------------------------------------------- layers
+class Layer:
+    """A flat colour with an alpha mask, placed at (x0, y0) (even numbers, even size)."""
+
+    def __init__(self, alpha, rgb, x0, y0, opacity=1.0):
+        h, w = alpha.shape
+        x0e, y0e = x0 - (x0 % 2), y0 - (y0 % 2)
+        pad = np.zeros((h + (y0 - y0e) + 1, w + (x0 - x0e) + 1), np.float32)
+        pad[y0 - y0e:y0 - y0e + h, x0 - x0e:x0 - x0e + w] = alpha
+        pad = pad[:pad.shape[0] // 2 * 2, :pad.shape[1] // 2 * 2]
+        self.a = np.clip(pad * opacity, 0, 1)
+        self.ac = self.a.reshape(self.a.shape[0] // 2, 2, self.a.shape[1] // 2, 2).mean((1, 3))
+        self.x0, self.y0 = x0e, y0e
+        self.ycc = hlg_ycc(rgb)
+
+
+def blend(Y, U, V, L):
+    h, w = L.a.shape
+    y0, x0 = L.y0, L.x0
+    y1, x1 = min(y0 + h, H), min(x0 + w, W)
+    a = L.a[:y1 - y0, :x1 - x0]
+    reg = Y[y0:y1, x0:x1].astype(np.float32)
+    Y[y0:y1, x0:x1] = np.rint(reg + (L.ycc[0] - reg) * a).astype(np.uint16)
+    ac = L.ac[:(y1 - y0) // 2, :(x1 - x0) // 2]
+    for P, val in ((U, L.ycc[1]), (V, L.ycc[2])):
+        reg = P[y0 // 2:y1 // 2, x0 // 2:x1 // 2].astype(np.float32)
+        P[y0 // 2:y1 // 2, x0 // 2:x1 // 2] = np.rint(reg + (val - reg) * ac).astype(np.uint16)
+
+
+# ---------------------------------------------------------------- text
+def text_layers(lines, size, x_right, y_center, line_h=1.08, gaps=None, stroke=0.075, shadow=True):
+    """lines: list of lines; each line is a list of (text, rgb, outlined) parts.
+    Lines are right-aligned at x_right and the block is centred on y_center.
+    Black parts get a white outline so they stay readable on the dark wall."""
+    font = ImageFont.truetype(FONT, size)
+    gaps = gaps or [0] * len(lines)
+    asc, desc = font.getmetrics()
+    cap = font.getbbox('H')[3] - font.getbbox('H')[1]
+    step = size * line_h
+    total = step * (len(lines) - 1) + sum(gaps) + cap
+    sw = int(round(size * stroke))
+    pad = 60
+    bw, bh = int(max(font.getlength(''.join(t for t, _, _ in ln)) for ln in lines) + 2 * pad), int(total + 2 * pad + desc)
+    x_off, y_off = int(x_right - bw + pad), int(y_center - total / 2 - pad)
+    masks = {}                                     # (rgb) -> L image
+
+    def mask_for(key):
+        if key not in masks:
+            masks[key] = Image.new('L', (bw, bh), 0)
+        return masks[key]
+
+    outline = Image.new('L', (bw, bh), 0)
+    y = pad - (font.getbbox('H')[1])               # top of capitals at y=pad
+    for li, ln in enumerate(lines):
+        full = ''.join(t for t, _, _ in ln)
+        x = bw - pad - font.getlength(full)
+        for pi, (t, rgb, outlined) in enumerate(ln):
+            rest = ''.join(tt for tt, _, _ in ln[pi:])
+            px = x + font.getlength(full) - font.getlength(rest)   # keeps the kerning of the whole word
+            if outlined:
+                ImageDraw.Draw(outline).text((px, y), t, font=font, fill=255, stroke_width=sw, stroke_fill=255)
+            ImageDraw.Draw(mask_for(rgb)).text((px, y), t, font=font, fill=255)
+        y += step + gaps[li]
+    layers = []
+    if shadow:
+        sh = Image.new('L', (bw, bh), 0)
+        for m in list(masks.values()) + [outline]:
+            sh = Image.fromarray(np.maximum(np.asarray(sh), np.asarray(m)))
+        sh = sh.filter(ImageFilter.GaussianBlur(size * 0.09))
+        layers.append(Layer(np.asarray(sh, np.float32) / 255, BLACK, x_off + int(size * 0.04), y_off + int(size * 0.06), 0.55))
+    if np.asarray(outline).any():
+        layers.append(Layer(np.asarray(outline, np.float32) / 255, WHITE, x_off, y_off))
+    for rgb, m in masks.items():
+        layers.append(Layer(np.asarray(m, np.float32) / 255, rgb, x_off, y_off))
+    return layers
+
+
+X_RIGHT = 2075          # right margin ~4% of the width
+Y_CENTER = 1620         # middle-right: between the dumbbell and the knees
+TITLE = text_layers([[("DON'T", WHITE, False)], [('MAKE THIS', WHITE, False)], [('MISTAKE!', WHITE, False)]],
+                    size=150, x_right=X_RIGHT, y_center=Y_CENTER)
+LABELS_BAD = text_layers([[('CORE', WHITE, False)], [('IN', RED, True), ('ACTIVE', BLACK, True)],
+                          [('LOWER BACK', WHITE, False)], [('OVER', RED, True), ('ACTIVE', BLACK, True)]],
+                         size=104, x_right=X_RIGHT, y_center=Y_CENTER, gaps=[0, 60, 0, 0])
+LABELS_GOOD = text_layers([[('CORE', WHITE, False)], [('ACTIVE', GREEN, False)],
+                           [('LOWER BACK', WHITE, False)], [('NEUTRAL', GREEN, False)]],
+                          size=104, x_right=X_RIGHT, y_center=Y_CENTER, gaps=[0, 60, 0, 0])
+
+# ---------------------------------------------------------------- spine line
+SPINE = np.load(f'{WORK}/spine.npy') * 2.0          # analysis -> 4K
+NORMAL = np.load(f'{WORK}/spine_normal.npy')
+LINE_W = 24             # px at 4K
+INSET = 24              # move the line onto the back (away from the pad)
+DOT_R = 30
+RING = 8
+SS = 16                 # OpenCV sub-pixel shift (1/16 px)
+
+
+def spine_layers(i, rgb):
+    i = min(i, len(SPINE) - 1)
+    p = SPINE[i] - INSET * NORMAL[i]
+    seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+    cs = CubicSpline(seg, p, axis=0)
+    q = cs(np.linspace(0, seg[-1], 240))
+    x0, y0 = int(q[:, 0].min()) - 60, int(q[:, 1].min()) - 60
+    x1, y1 = int(q[:, 0].max()) + 60, int(q[:, 1].max()) + 60
+    qq = np.rint((q - [x0, y0]) * SS).astype(np.int32)
+    line = np.zeros((y1 - y0, x1 - x0), np.uint8)
+    cv2.polylines(line, [qq], False, 255, LINE_W, cv2.LINE_AA, shift=4)
+    ring = np.zeros_like(line)
+    for c in (qq[0], qq[-1]):
+        cv2.circle(ring, tuple(int(v) for v in c), (DOT_R + RING) * SS, 255, -1, cv2.LINE_AA, shift=4)
+        cv2.circle(line, tuple(int(v) for v in c), DOT_R * SS, 255, -1, cv2.LINE_AA, shift=4)
+    a_line = line.astype(np.float32) / 255
+    a_ring = ring.astype(np.float32) / 255
+    a_ring = np.clip(a_ring - a_line, 0, 1)        # ring only around the dots, under the colour
+    shadow = cv2.GaussianBlur(np.maximum(a_line, a_ring), (0, 0), 6)
+    return [Layer(shadow, BLACK, x0 + 3, y0 + 5, 0.45), Layer(a_ring, WHITE, x0, y0), Layer(a_line, rgb, x0, y0)]
+
+
+# ---------------------------------------------------------------- per frame
+def overlay(Y, U, V, i):
+    t = i / FPS
+    if t < T_TITLE_END:
+        layers = TITLE
+    elif t < T_SWITCH:
+        layers = spine_layers(i, RED) + LABELS_BAD
+    else:
+        layers = spine_layers(i, GREEN) + LABELS_GOOD
+    for L in layers:
+        blend(Y, U, V, L)
+
+
+FRAME_BYTES = W * H * 3   # yuv420p10le: 1.5 samples per pixel x 2 bytes
+
+
+def split(buf):
+    a = np.frombuffer(buf, np.uint16).copy()
+    Y = a[:W * H].reshape(H, W)
+    U = a[W * H:W * H * 5 // 4].reshape(H // 2, W // 2)
+    V = a[W * H * 5 // 4:].reshape(H // 2, W // 2)
+    return a, Y, U, V
+
+
+def decode_cmd(extra=()):
+    return ['ffmpeg', '-v', 'error', *extra, '-i', SRC, '-map', '0:v:0', '-an', '-sn', '-dn',
+            '-fps_mode', 'passthrough', '-pix_fmt', 'yuv420p10le', '-f', 'rawvideo', '-']
+
+
+TONEMAP = ('zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,'
+           'zscale=t=bt709:m=bt709:r=tv,format=rgb24')
+
+
+def preview(outdir, times):
+    for t in times:
+        i = int(round(t * FPS))
+        buf = subprocess.run(decode_cmd(['-ss', f'{i / FPS:.5f}'])[:-3] + ['-frames:v', '1', '-f', 'rawvideo', '-'],
+                             capture_output=True).stdout[:FRAME_BYTES]
+        a, Y, U, V = split(buf)
+        overlay(Y, U, V, i)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'yuv420p10le', '-s', f'{W}x{H}',
+                        '-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc',
+                        '-color_range', 'tv', '-i', '-', '-vf', TONEMAP, '-frames:v', '1', f'{outdir}/prev_{t:05.2f}.png'],
+                       input=a.tobytes(), check=True)
+        print('preview', t, flush=True)
+
+
+def full(out):
+    dec = subprocess.Popen(decode_cmd(), stdout=subprocess.PIPE, bufsize=FRAME_BYTES)
+    enc = subprocess.Popen([
+        'ffmpeg', '-v', 'error', '-stats', '-y',
+        '-f', 'rawvideo', '-pix_fmt', 'yuv420p10le', '-s', f'{W}x{H}', '-r', '60000/1001',
+        '-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc', '-color_range', 'tv',
+        '-i', '-', '-i', SRC,
+        '-map', '0:v:0', '-map', '1:a:0', '-map_metadata', '1',
+        '-c:v', 'libx265', '-preset', 'medium', '-crf', '14', '-pix_fmt', 'yuv420p10le', '-profile:v', 'main10',
+        '-x265-params', 'colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc:range=limited:log-level=error',
+        '-color_primaries', 'bt2020', '-color_trc', 'arib-std-b67', '-colorspace', 'bt2020nc', '-color_range', 'tv',
+        '-tag:v', 'hvc1', '-c:a', 'copy', '-movflags', '+faststart+write_colr', out], stdin=subprocess.PIPE)
+    i = 0
+    while True:
+        buf = dec.stdout.read(FRAME_BYTES)
+        if len(buf) < FRAME_BYTES:
+            break
+        a, Y, U, V = split(buf)
+        overlay(Y, U, V, i)
+        enc.stdin.write(a.tobytes())
+        i += 1
+    enc.stdin.close()
+    enc.wait()
+    dec.wait()
+    print('frames written:', i)
+
+
+if __name__ == '__main__':
+    if sys.argv[3] == 'preview':
+        preview(sys.argv[4], [float(x) for x in sys.argv[5:]])
+    else:
+        full(sys.argv[4])
