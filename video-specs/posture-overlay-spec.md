@@ -1,6 +1,6 @@
 # Posture video overlay — saved spec
 
-Status: **ON HOLD. Waiting for the video upload.** Nothing has been built yet.
+Status: **ON HOLD. Waiting for the video upload.** Nothing has been built yet. All questions answered.
 
 ## Original request (verbatim)
 
@@ -21,25 +21,39 @@ Status: **ON HOLD. Waiting for the video upload.** Nothing has been built yet.
 >
 > Just save this for now don't do anything I will continue when I come back home to upload a video
 
-## Timeline (my reading of it)
+## Timeline (agreed)
 
 | Time | Element | Details |
 |---|---|---|
-| 0.0 s – 2.5 s | Title | `DON'T MAKE THIS MISTAKE!`, all capital letters |
-| 0 s – 14 s | Spine line | **Red** line from the hips up to the neck, with 2 points (one at the hips, one at the neck) |
-| 0 s – 14 s | Label 1 (middle right) | `CORE` in white + `INACTIVE`, where `IN` is red and `ACTIVE` is black |
-| 0 s – 14 s | Label 2 (directly under label 1) | `LOWER BACK` in white + `OVERACTIVE`, where `OVER` is red and `ACTIVE` is black |
+| 0.0 s – 2.5 s | Title, **on its own** | `DON'T MAKE THIS MISTAKE!`, all capital letters, center-right of the screen. Appears right at the start; nothing else on screen yet |
+| 2.5 s – 14 s | Spine line | **Red** line from the hips up to the neck, with 2 points (one at the hips, one at the neck). **Follows the body** as it moves |
+| 2.5 s – 14 s | Label 1 (middle right) | `CORE` in white + `INACTIVE`, where `IN` is red and `ACTIVE` is black |
+| 2.5 s – 14 s | Label 2 (directly under label 1) | `LOWER BACK` in white + `OVERACTIVE`, where `OVER` is red and `ACTIVE` is black |
 | 14 s – end | Spine line | Changes to **green**, and its curve follows the spine as it moves in the video |
 | 14 s – end | Label 1 (same place) | `CORE` in white + `ACTIVE` in green |
 | 14 s – end | Label 2 (same place) | `LOWER BACK` in white + `NEUTRAL` in green |
 
-## Open questions to settle when the video arrives
+## Answers to the open questions (from the user)
 
-1. **"two point and correct posture"**: I read this as a red line with 2 points, one at the hips and one at the neck. Is the line straight between them for 0–14 s, or does it already follow the body?
-2. **Title placement**: is the title centered on screen, or at the top?
-3. **Black text on the video**: the black `ACTIVE` in `INACTIVE` and `OVERACTIVE` could be hard to read on a dark background. Add a light backing box or outline?
-4. **Spine tracking after 14 s**: draw the curve by hand frame by frame, or track the body automatically with pose detection (hips → spine → neck)?
-5. **Does the title also show over the red line and labels during 0–2.5 s, or does the overlay start after the title?**
+1. Red line for 0–14 s: **follow the body** (not a fixed straight line).
+2. Title position: **"center right"**, read as the center-right of the screen.
+   If the user meant the middle of the screen, move it there.
+3. Black text (`ACTIVE` in `INACTIVE` / `OVERACTIVE`): **yes, outline it** so it stays readable on a dark background.
+4. **The title appears first, on its own**; the line and labels come in after it (from 2.5 s).
+5. The user will upload the **full-size original video**. Keep the output at the same resolution and frame rate, and keep the original audio.
+
+## Build notes (checked in the cloud container on 2026-12-08)
+
+- `ffmpeg` is installed.
+- Body tracking: MediaPipe Pose Landmarker works here. Setup:
+  - `apt-get install -y libegl1 libgles2`
+  - `pip install mediapipe opencv-python-headless` (mediapipe 1.3.0 worked)
+  - Model: `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task` (downloads fine)
+  - Run it in VIDEO mode; ask for segmentation masks so the green curve can follow the actual line of the back.
+- Getting the video in:
+  - Best: the user attaches it in the chat. This session has an uploads folder (`/mnt/user-data/uploads`).
+  - If the app won't take a file that big: a Google Drive or Dropbox link set to "anyone with the link".
+    Those sites are blocked by the current network settings, so the user will have to approve access when the link arrives.
 
 ## Next step
 
