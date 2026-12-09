@@ -3,8 +3,8 @@
 Draws the overlay described in [`../posture-overlay-spec.md`](../posture-overlay-spec.md) onto the
 original iPhone video:
 
-- Whole video: `DON'T MAKE THIS MISTAKE!` as one line across the top, white on a dark box.
-  For the first 2.5 s it is on its own.
+- 0 – 2 s: `DON'T MAKE THIS MISTAKE!` in big letters across the frame, on three lines, white
+  on red boxes. 2 – 2.5 s: it shrinks and slides up to the top, where it stays, small, to the end.
 - 2.5 – 14 s: a red line along the back from the hips to the base of the neck, with a dot at
   each end, following the body. Labels on the middle right, each word on its own background box:
   `CORE` (white on dark) / `INACTIVE` (`IN` red and `ACTIVE` black on white), then
@@ -42,7 +42,7 @@ The text uses Inter Display Black (`/usr/share/fonts/opentype/inter/`); change `
 ```
 
 Timings, colors, text, sizes and positions are constants at the top of `render.py`
-(`T_TITLE_END`, `T_SWITCH`, `RED`, `GREEN`, `X_RIGHT`, `Y_CENTER`, `LINE_W`, ...).
+(`T_BIG_END`, `T_TITLE_END`, `T_SWITCH`, `SMALL_SCALE`, `RED`, `GREEN`, `X_LEFT`, `Y_CENTER`, `LINE_W`, ...).
 
 ## Notes on the tracing
 

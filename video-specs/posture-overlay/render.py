@@ -15,7 +15,7 @@ from scipy.interpolate import CubicSpline
 SRC, WORK = sys.argv[1], sys.argv[2]
 W, H = 2160, 3840                 # upright 4K frame
 FPS = 60000 / 1001
-T_TITLE_END = 2.5                 # title alone until here; it then stays to the end
+T_TITLE_END = 2.5                 # line and labels start here (title is big until 2.0 s, then moves up)
 T_SWITCH = 14.0                   # red -> green
 FONT = '/usr/share/fonts/opentype/inter/InterDisplay-Black.otf'
 
@@ -119,12 +119,11 @@ def text_layers(lines, size, x_right, y_center, line_h=1.08, gaps=None, stroke=0
     return layers
 
 
-def chip_layers(lines, size, y_center, x_left=None, x_center=None, gap=12, group_gaps=None):
-    """Text on rounded background boxes ("chips"), one chip per line.
+def chip_canvas(lines, size, align='left', gap=12, group_gaps=None):
+    """Text on rounded background boxes ("chips"), one chip per line, drawn on a canvas.
 
     lines: list of (parts, chip_rgb, chip_opacity); parts = list of (text, rgb).
-    Chips are stacked and centred on y_center, either left-aligned at x_left or centred
-    on x_center. The background box keeps the words readable on the busy wall."""
+    Returns ([(alpha, rgb, opacity), ...] in drawing order, width, height)."""
     font = ImageFont.truetype(FONT, size)
     group_gaps = group_gaps or [0] * len(lines)
     top, bottom = font.getbbox('H')[1], font.getbbox('H')[3]
@@ -135,13 +134,11 @@ def chip_layers(lines, size, y_center, x_left=None, x_center=None, gap=12, group
     widths = [font.getlength(''.join(t for t, _ in parts)) + 2 * pad_x for parts, _, _ in lines]
     total_h = len(lines) * chip_h + (len(lines) - 1) * gap + sum(group_gaps)
     bw, bh = int(max(widths)) + 8, int(total_h) + 8
-    x_off = int(x_left) - 4 if x_left is not None else int(x_center - bw / 2)
-    y_off = int(y_center - bh / 2)
     SSX = 4                                        # supersample the boxes for smooth corners
     chips, texts = {}, {}
     y = 4
     for li, (parts, chip_rgb, chip_op) in enumerate(lines):
-        x = 4 if x_left is not None else (bw - widths[li]) / 2
+        x = 4 if align == 'left' else (bw - widths[li]) / 2
         key = (chip_rgb, chip_op)
         if key not in chips:
             chips[key] = Image.new('L', (bw * SSX, bh * SSX), 0)
@@ -155,22 +152,62 @@ def chip_layers(lines, size, y_center, x_left=None, x_center=None, gap=12, group
                 texts[rgb] = Image.new('L', (bw, bh), 0)
             ImageDraw.Draw(texts[rgb]).text((px, y + pad_y - top), t, font=font, fill=255)
         y += chip_h + gap + group_gaps[li]
-    layers = []
+    out = []
     for (chip_rgb, chip_op), m in chips.items():
-        a = np.asarray(m.resize((bw, bh), Image.LANCZOS), np.float32) / 255
-        layers.append(Layer(a, chip_rgb, x_off, y_off, chip_op))
+        out.append((np.asarray(m.resize((bw, bh), Image.LANCZOS), np.float32) / 255, chip_rgb, chip_op))
     for rgb, m in texts.items():
-        layers.append(Layer(np.asarray(m, np.float32) / 255, rgb, x_off, y_off))
-    return layers
+        out.append((np.asarray(m, np.float32) / 255, rgb, 1.0))
+    return out, bw, bh
+
+
+def chip_layers(lines, size, y_center, x_left=None, x_center=None, gap=12, group_gaps=None):
+    """chip_canvas placed in the frame: left-aligned at x_left or centred on x_center,
+    vertically centred on y_center. The boxes keep the words readable on the busy wall."""
+    parts, bw, bh = chip_canvas(lines, size, 'left' if x_left is not None else 'center', gap, group_gaps)
+    x_off = int(x_left) - 4 if x_left is not None else int(x_center - bw / 2)
+    y_off = int(y_center - bh / 2)
+    return [Layer(a, rgb, x_off, y_off, op) for a, rgb, op in parts]
 
 
 DARK, DARK_OP = BLACK, 0.80       # box behind white words
 LIGHT, LIGHT_OP = WHITE, 1.0      # box behind red / black / green words
 GREEN_TEXT = (0, 185, 80)         # a slightly deeper green so it reads on the white box
 
-# Title: one line across the top, for the whole video
-TITLE = chip_layers([([("DON'T MAKE THIS MISTAKE!", WHITE)], DARK, DARK_OP)],
-                    size=138, y_center=470, x_center=W / 2)
+# Title: big across the frame for 2 s on red boxes, then it shrinks and slides up to the
+# top (2.0-2.5 s) and stays there, small, until the end.
+RED_BOX = (230, 35, 40)
+TITLE_LINES = [([("DON'T", WHITE)], RED_BOX, 1.0), ([('MAKE THIS', WHITE)], RED_BOX, 1.0),
+               ([('MISTAKE!', WHITE)], RED_BOX, 1.0)]
+_f100 = ImageFont.truetype(FONT, 100)
+TITLE_SIZE = int(0.92 * W / (_f100.getlength('MAKE THIS') / 100 + 0.64))   # widest box = 92% of the width
+TITLE_PARTS, TITLE_W, TITLE_H = chip_canvas(TITLE_LINES, TITLE_SIZE, 'center', gap=round(TITLE_SIZE * 0.08))
+T_BIG_END, T_MOVE_END = 2.0, 2.5
+BIG_CENTER = (W / 2, 1750)
+SMALL_SCALE = 0.36
+SMALL_CENTER = (W / 2, 590)
+_title_cache = {}
+
+
+def title_layers(t):
+    if t <= T_BIG_END:
+        k = 0.0
+    elif t >= T_MOVE_END:
+        k = 1.0
+    else:                                          # ease in and out
+        u = (t - T_BIG_END) / (T_MOVE_END - T_BIG_END)
+        k = 4 * u ** 3 if u < 0.5 else 1 - (-2 * u + 2) ** 3 / 2
+    key = round(k, 5)
+    if key not in _title_cache:
+        sc = 1 + (SMALL_SCALE - 1) * k
+        cx = BIG_CENTER[0] + (SMALL_CENTER[0] - BIG_CENTER[0]) * k
+        cy = BIG_CENTER[1] + (SMALL_CENTER[1] - BIG_CENTER[1]) * k
+        w, h = max(2, round(TITLE_W * sc)), max(2, round(TITLE_H * sc))
+        x0, y0 = round(cx - w / 2), round(cy - h / 2)
+        _title_cache[key] = [Layer(a if k == 0 else cv2.resize(a, (w, h), interpolation=cv2.INTER_AREA),
+                                   rgb, x0, y0, op) for a, rgb, op in TITLE_PARTS]
+    return _title_cache[key]
+
+
 # Labels: middle right, starting just right of the body (moved towards the centre)
 X_LEFT = 1310
 Y_CENTER = 1620
@@ -220,12 +257,13 @@ def spine_layers(i, rgb):
 # ---------------------------------------------------------------- per frame
 def overlay(Y, U, V, i):
     t = i / FPS
-    if t < T_TITLE_END:             # the title on its own first
-        layers = TITLE
-    elif t < T_SWITCH:
-        layers = spine_layers(i, RED) + LABELS_BAD + TITLE
-    else:
-        layers = spine_layers(i, GREEN) + LABELS_GOOD + TITLE
+    layers = []
+    if t >= T_TITLE_END:            # the line and labels join once the title has moved up
+        if t < T_SWITCH:
+            layers += spine_layers(i, RED) + LABELS_BAD
+        else:
+            layers += spine_layers(i, GREEN) + LABELS_GOOD
+    layers += title_layers(t)
     for L in layers:
         blend(Y, U, V, L)
 

@@ -83,3 +83,17 @@ Status: **Built** from IMG_6903.mov (uploaded 2026-12-08). Scripts and how to re
   The text green on white is a little deeper (#00B950) so it reads; the line stays #28D75A. The white outline is no longer needed.
 - Labels moved **towards the center**: the block is left-aligned starting at x=1310, right next to the body, instead of
   right-aligned at the frame edge. Still at the middle right, same place in both phases, 104 px.
+
+## Revision 3 (user feedback on the second render)
+
+> Everything is good instead of don't make this mistake park
+> Make it big big letters across whole video for 2sed and put some color behind the letters then after 2sec just move it and make it smaller toward the top part of the video
+> Everything else is good
+
+- Title, 0 – 2.0 s: **big letters across the frame**, on three lines (`DON'T` / `MAKE THIS` / `MISTAKE!`).
+  Inter Display Black 319 px, white, each line on its own **red box** (#E62328). The block is centered at y=1750,
+  and the widest box (`MAKE THIS`) is 92% of the frame width.
+- 2.0 – 2.5 s: it **shrinks to 36% and slides up** to the top center (block centered at y=590) in one smooth
+  ease-in/ease-out move. It arrives just as the line and labels come in at 2.5 s.
+- 2.5 s – end: the title stays small at the top, about 115 px letters, ~720 px wide.
+- Nothing else changed: the line, labels, colors, the 14 s red-to-green switch, and the video quality and size.
