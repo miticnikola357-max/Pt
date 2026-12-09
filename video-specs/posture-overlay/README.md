@@ -3,12 +3,14 @@
 Draws the overlay described in [`../posture-overlay-spec.md`](../posture-overlay-spec.md) onto the
 original iPhone video:
 
-- 0 – 2.5 s: `DON'T MAKE THIS MISTAKE!` alone, center right.
+- Whole video: `DON'T MAKE THIS MISTAKE!` as one line across the top, white on a dark box.
+  For the first 2.5 s it is on its own.
 - 2.5 – 14 s: a red line along the back from the hips to the base of the neck, with a dot at
-  each end, following the body. Labels on the middle right: `CORE` / `INACTIVE` and
-  `LOWER BACK` / `OVERACTIVE`. `IN` and `OVER` are red, and the black `ACTIVE` has a white outline.
+  each end, following the body. Labels on the middle right, each word on its own background box:
+  `CORE` (white on dark) / `INACTIVE` (`IN` red and `ACTIVE` black on white), then
+  `LOWER BACK` / `OVERACTIVE` (`OVER` red).
 - 14 s – end: the line turns green and keeps following the back. Same place: `CORE` / `ACTIVE`
-  and `LOWER BACK` / `NEUTRAL`, with the status words in green.
+  and `LOWER BACK` / `NEUTRAL`, with the status words green on white.
 
 The output keeps the original 2160x3840 size, 59.94 fps, HDR (HLG, BT.2020, 10-bit HEVC) and
 sound (copied, not re-encoded). The graphics are converted to HDR colors (SDR white = 75% HLG)

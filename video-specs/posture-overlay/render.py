@@ -15,7 +15,7 @@ from scipy.interpolate import CubicSpline
 SRC, WORK = sys.argv[1], sys.argv[2]
 W, H = 2160, 3840                 # upright 4K frame
 FPS = 60000 / 1001
-T_TITLE_END = 2.5                 # title alone until here
+T_TITLE_END = 2.5                 # title alone until here; it then stays to the end
 T_SWITCH = 14.0                   # red -> green
 FONT = '/usr/share/fonts/opentype/inter/InterDisplay-Black.otf'
 
@@ -119,16 +119,71 @@ def text_layers(lines, size, x_right, y_center, line_h=1.08, gaps=None, stroke=0
     return layers
 
 
-X_RIGHT = 2075          # right margin ~4% of the width
-Y_CENTER = 1620         # middle-right: between the dumbbell and the knees
-TITLE = text_layers([[("DON'T", WHITE, False)], [('MAKE THIS', WHITE, False)], [('MISTAKE!', WHITE, False)]],
-                    size=150, x_right=X_RIGHT, y_center=Y_CENTER)
-LABELS_BAD = text_layers([[('CORE', WHITE, False)], [('IN', RED, True), ('ACTIVE', BLACK, True)],
-                          [('LOWER BACK', WHITE, False)], [('OVER', RED, True), ('ACTIVE', BLACK, True)]],
-                         size=104, x_right=X_RIGHT, y_center=Y_CENTER, gaps=[0, 60, 0, 0])
-LABELS_GOOD = text_layers([[('CORE', WHITE, False)], [('ACTIVE', GREEN, False)],
-                           [('LOWER BACK', WHITE, False)], [('NEUTRAL', GREEN, False)]],
-                          size=104, x_right=X_RIGHT, y_center=Y_CENTER, gaps=[0, 60, 0, 0])
+def chip_layers(lines, size, y_center, x_left=None, x_center=None, gap=12, group_gaps=None):
+    """Text on rounded background boxes ("chips"), one chip per line.
+
+    lines: list of (parts, chip_rgb, chip_opacity); parts = list of (text, rgb).
+    Chips are stacked and centred on y_center, either left-aligned at x_left or centred
+    on x_center. The background box keeps the words readable on the busy wall."""
+    font = ImageFont.truetype(FONT, size)
+    group_gaps = group_gaps or [0] * len(lines)
+    top, bottom = font.getbbox('H')[1], font.getbbox('H')[3]
+    cap = bottom - top
+    pad_x, pad_y = round(size * 0.32), round(size * 0.27)
+    chip_h = cap + 2 * pad_y
+    radius = round(chip_h * 0.22)
+    widths = [font.getlength(''.join(t for t, _ in parts)) + 2 * pad_x for parts, _, _ in lines]
+    total_h = len(lines) * chip_h + (len(lines) - 1) * gap + sum(group_gaps)
+    bw, bh = int(max(widths)) + 8, int(total_h) + 8
+    x_off = int(x_left) - 4 if x_left is not None else int(x_center - bw / 2)
+    y_off = int(y_center - bh / 2)
+    SSX = 4                                        # supersample the boxes for smooth corners
+    chips, texts = {}, {}
+    y = 4
+    for li, (parts, chip_rgb, chip_op) in enumerate(lines):
+        x = 4 if x_left is not None else (bw - widths[li]) / 2
+        key = (chip_rgb, chip_op)
+        if key not in chips:
+            chips[key] = Image.new('L', (bw * SSX, bh * SSX), 0)
+        ImageDraw.Draw(chips[key]).rounded_rectangle(
+            [x * SSX, y * SSX, (x + widths[li]) * SSX, (y + chip_h) * SSX], radius=radius * SSX, fill=255)
+        full = ''.join(t for t, _ in parts)
+        for pi, (t, rgb) in enumerate(parts):
+            rest = ''.join(tt for tt, _ in parts[pi:])
+            px = x + pad_x + font.getlength(full) - font.getlength(rest)   # keeps the kerning of the whole word
+            if rgb not in texts:
+                texts[rgb] = Image.new('L', (bw, bh), 0)
+            ImageDraw.Draw(texts[rgb]).text((px, y + pad_y - top), t, font=font, fill=255)
+        y += chip_h + gap + group_gaps[li]
+    layers = []
+    for (chip_rgb, chip_op), m in chips.items():
+        a = np.asarray(m.resize((bw, bh), Image.LANCZOS), np.float32) / 255
+        layers.append(Layer(a, chip_rgb, x_off, y_off, chip_op))
+    for rgb, m in texts.items():
+        layers.append(Layer(np.asarray(m, np.float32) / 255, rgb, x_off, y_off))
+    return layers
+
+
+DARK, DARK_OP = BLACK, 0.80       # box behind white words
+LIGHT, LIGHT_OP = WHITE, 1.0      # box behind red / black / green words
+GREEN_TEXT = (0, 185, 80)         # a slightly deeper green so it reads on the white box
+
+# Title: one line across the top, for the whole video
+TITLE = chip_layers([([("DON'T MAKE THIS MISTAKE!", WHITE)], DARK, DARK_OP)],
+                    size=138, y_center=470, x_center=W / 2)
+# Labels: middle right, starting just right of the body (moved towards the centre)
+X_LEFT = 1310
+Y_CENTER = 1620
+LABELS_BAD = chip_layers([([('CORE', WHITE)], DARK, DARK_OP),
+                          ([('IN', RED), ('ACTIVE', BLACK)], LIGHT, LIGHT_OP),
+                          ([('LOWER BACK', WHITE)], DARK, DARK_OP),
+                          ([('OVER', RED), ('ACTIVE', BLACK)], LIGHT, LIGHT_OP)],
+                         size=104, y_center=Y_CENTER, x_left=X_LEFT, group_gaps=[0, 40, 0, 0])
+LABELS_GOOD = chip_layers([([('CORE', WHITE)], DARK, DARK_OP),
+                           ([('ACTIVE', GREEN_TEXT)], LIGHT, LIGHT_OP),
+                           ([('LOWER BACK', WHITE)], DARK, DARK_OP),
+                           ([('NEUTRAL', GREEN_TEXT)], LIGHT, LIGHT_OP)],
+                          size=104, y_center=Y_CENTER, x_left=X_LEFT, group_gaps=[0, 40, 0, 0])
 
 # ---------------------------------------------------------------- spine line
 SPINE = np.load(f'{WORK}/spine.npy') * 2.0          # analysis -> 4K
@@ -165,12 +220,12 @@ def spine_layers(i, rgb):
 # ---------------------------------------------------------------- per frame
 def overlay(Y, U, V, i):
     t = i / FPS
-    if t < T_TITLE_END:
+    if t < T_TITLE_END:             # the title on its own first
         layers = TITLE
     elif t < T_SWITCH:
-        layers = spine_layers(i, RED) + LABELS_BAD
+        layers = spine_layers(i, RED) + LABELS_BAD + TITLE
     else:
-        layers = spine_layers(i, GREEN) + LABELS_GOOD
+        layers = spine_layers(i, GREEN) + LABELS_GOOD + TITLE
     for L in layers:
         blend(Y, U, V, L)
 

@@ -69,3 +69,17 @@ Status: **Built** from IMG_6903.mov (uploaded 2026-12-08). Scripts and how to re
 - Line: 24 px along the back, set 24 px in from the edge so it sits on the shirt. Dots of radius 30 with
   a white ring at the hips and at the base of the neck.
 - Cuts are instant at 2.5 s (title out, line and labels in) and at 14.0 s (red to green).
+
+## Revision 2 (user feedback on the first render)
+
+> Don't make this mistake- make this thing across the whole video
+> And another titles put color behind the letters because it cannot be very visible because of the background I put them slightly more on the left towards the center
+
+- Title: shown for the **whole video**, so it moved off the middle right (it would collide with the labels).
+  It is one line across the top (box ~93% of the width, centered at y=470, Inter Display Black 138 px),
+  white text on a dark box (black, 80%). It is alone for 0–2.5 s, then the line and labels join it.
+- Labels: each line has its own rounded **background box**. White words (`CORE`, `LOWER BACK`) are on dark boxes (black, 80%).
+  The colored words are on white boxes: `IN`/`OVER` red and `ACTIVE` black, later `ACTIVE`/`NEUTRAL` green.
+  The text green on white is a little deeper (#00B950) so it reads; the line stays #28D75A. The white outline is no longer needed.
+- Labels moved **towards the center**: the block is left-aligned starting at x=1310, right next to the body, instead of
+  right-aligned at the frame edge. Still at the middle right, same place in both phases, 104 px.
