@@ -28,10 +28,11 @@ BLACK = (0, 0, 0)
 M709_2020 = np.array([[0.6274, 0.3293, 0.0433], [0.0691, 0.9195, 0.0114], [0.0164, 0.0880, 0.8956]])
 
 
-def hlg_ycc(rgb8):
-    """SDR (BT.709) colour -> 10-bit limited-range BT.2020 HLG Y'CbCr (BT.2408 graphics mapping)."""
+def hlg_ycc(rgb8, gain=1.0):
+    """SDR (BT.709) colour -> 10-bit limited-range BT.2020 HLG Y'CbCr (BT.2408 graphics mapping).
+    gain scales the light: 2.0 shows the colour twice as bright as the normal graphics level."""
     v = np.asarray(rgb8, float) / 255.0
-    lin = M709_2020 @ (v ** 2.4)                  # display light, 1.0 = SDR white
+    lin = M709_2020 @ (v ** 2.4) * gain           # display light, 1.0 = SDR white
     fd = lin * 203.0 / 1000.0                     # SDR white at 203 nits on a 1000-nit HLG display
     yd = 0.2627 * fd[0] + 0.6780 * fd[1] + 0.0593 * fd[2]
     es = fd * (yd ** ((1 - 1.2) / 1.2)) if yd > 0 else fd   # inverse HLG OOTF (system gamma 1.2)
@@ -46,7 +47,7 @@ def hlg_ycc(rgb8):
 class Layer:
     """A flat colour with an alpha mask, placed at (x0, y0) (even numbers, even size)."""
 
-    def __init__(self, alpha, rgb, x0, y0, opacity=1.0):
+    def __init__(self, alpha, rgb, x0, y0, opacity=1.0, gain=1.0):
         h, w = alpha.shape
         x0e, y0e = x0 - (x0 % 2), y0 - (y0 % 2)
         pad = np.zeros((h + (y0 - y0e) + 1, w + (x0 - x0e) + 1), np.float32)
@@ -55,7 +56,7 @@ class Layer:
         self.a = np.clip(pad * opacity, 0, 1)
         self.ac = self.a.reshape(self.a.shape[0] // 2, 2, self.a.shape[1] // 2, 2).mean((1, 3))
         self.x0, self.y0 = x0e, y0e
-        self.ycc = hlg_ycc(rgb)
+        self.ycc = hlg_ycc(rgb, gain)
 
 
 def blend(Y, U, V, L):
@@ -173,17 +174,23 @@ DARK, DARK_OP = BLACK, 0.80       # box behind white words
 LIGHT, LIGHT_OP = WHITE, 1.0      # box behind red / black / green words
 GREEN_TEXT = (0, 185, 80)         # a slightly deeper green so it reads on the white box
 
-# Title: big across the frame for 2 s on red boxes, then it shrinks and slides up to the
+# Title: big across the frame for 2 s on light gold boxes, then it shrinks and slides up to the
 # top (2.0-2.5 s) and stays there, small, until the end.
-RED_BOX = (230, 35, 40)
-TITLE_LINES = [([("DON'T", WHITE)], RED_BOX, 1.0), ([('MAKE THIS', WHITE)], RED_BOX, 1.0),
-               ([('MISTAKE!', WHITE)], RED_BOX, 1.0)]
+GOLD_BOX = (245, 222, 160)        # light gold: calmer than red on the thumbnail
+GOLD_GAIN = 2.0                   # gold box at 2x SDR white (~300 nits) so it stays light when phones convert HDR to SDR
+TITLE_TEXT = BLACK                # dark letters so they read on the light box
+TITLE_LINES = [([("DON'T", TITLE_TEXT)], GOLD_BOX, 1.0), ([('MAKE THIS', TITLE_TEXT)], GOLD_BOX, 1.0),
+               ([('MISTAKE!', TITLE_TEXT)], GOLD_BOX, 1.0)]
 _f100 = ImageFont.truetype(FONT, 100)
-TITLE_SIZE = int(0.92 * W / (_f100.getlength('MAKE THIS') / 100 + 0.64))   # widest box = 92% of the width
+# Widest box as a share of the frame width. Phones that fill a tall screen crop ~9% off each
+# side of a 9:16 video, so the title stays well inside the middle 82%.
+TITLE_FRAC = 0.68
+TITLE_SIZE = int(TITLE_FRAC * W / (_f100.getlength('MAKE THIS') / 100 + 0.64))
 TITLE_PARTS, TITLE_W, TITLE_H = chip_canvas(TITLE_LINES, TITLE_SIZE, 'center', gap=round(TITLE_SIZE * 0.08))
 T_BIG_END, T_MOVE_END = 2.0, 2.5
 BIG_CENTER = (W / 2, 1750)
-SMALL_SCALE = 0.36
+SMALL_SIZE = 115                  # letter size once it has moved to the top
+SMALL_SCALE = SMALL_SIZE / TITLE_SIZE
 SMALL_CENTER = (W / 2, 590)
 _title_cache = {}
 
@@ -204,7 +211,8 @@ def title_layers(t):
         w, h = max(2, round(TITLE_W * sc)), max(2, round(TITLE_H * sc))
         x0, y0 = round(cx - w / 2), round(cy - h / 2)
         _title_cache[key] = [Layer(a if k == 0 else cv2.resize(a, (w, h), interpolation=cv2.INTER_AREA),
-                                   rgb, x0, y0, op) for a, rgb, op in TITLE_PARTS]
+                                   rgb, x0, y0, op, GOLD_GAIN if rgb == GOLD_BOX else 1.0)
+                             for a, rgb, op in TITLE_PARTS]
     return _title_cache[key]
 
 

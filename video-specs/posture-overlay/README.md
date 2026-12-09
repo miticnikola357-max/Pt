@@ -3,8 +3,9 @@
 Draws the overlay described in [`../posture-overlay-spec.md`](../posture-overlay-spec.md) onto the
 original iPhone video:
 
-- 0 – 2 s: `DON'T MAKE THIS MISTAKE!` in big letters across the frame, on three lines, white
-  on red boxes. 2 – 2.5 s: it shrinks and slides up to the top, where it stays, small, to the end.
+- 0 – 2 s: `DON'T MAKE THIS MISTAKE!` in big letters on three lines, black on light gold boxes,
+  sized to stay inside a phone screen. 2 – 2.5 s: it shrinks and slides up to the top, where it
+  stays, small, to the end.
 - 2.5 – 14 s: a red line along the back from the hips to the base of the neck, with a dot at
   each end, following the body. Labels on the middle right, each word on its own background box:
   `CORE` (white on dark) / `INACTIVE` (`IN` red and `ACTIVE` black on white), then
@@ -14,7 +15,8 @@ original iPhone video:
 
 The output keeps the original 2160x3840 size, 59.94 fps, HDR (HLG, BT.2020, 10-bit HEVC) and
 sound (copied, not re-encoded). The graphics are converted to HDR colors (SDR white = 75% HLG)
-and blended into the frames, so nothing outside the graphics is altered.
+and blended into the frames, so nothing outside the graphics is altered. The title's gold boxes are
+drawn twice as bright, so they stay light gold when a phone shows the video as SDR.
 
 ## Setup (Linux)
 
@@ -42,7 +44,8 @@ The text uses Inter Display Black (`/usr/share/fonts/opentype/inter/`); change `
 ```
 
 Timings, colors, text, sizes and positions are constants at the top of `render.py`
-(`T_BIG_END`, `T_TITLE_END`, `T_SWITCH`, `SMALL_SCALE`, `RED`, `GREEN`, `X_LEFT`, `Y_CENTER`, `LINE_W`, ...).
+(`T_BIG_END`, `T_TITLE_END`, `T_SWITCH`, `TITLE_FRAC`, `GOLD_BOX`, `GOLD_GAIN`, `SMALL_SIZE`, `RED`, `GREEN`,
+`X_LEFT`, `Y_CENTER`, `LINE_W`, ...).
 
 ## Notes on the tracing
 
