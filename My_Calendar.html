@@ -1819,6 +1819,8 @@
   .place-controls button:disabled { background: #f1f3f4; border-color: #f1f3f4; color: #80868b; cursor: default; }
   .place-ghost { position: absolute; z-index: 4; pointer-events: none; border: 2px solid #1a73e8; background: rgba(232,240,254,0.94); color: #174ea6; border-radius: 6px; padding: 2px 5px; font-size: 12px; font-weight: 600; line-height: 1.25; overflow: hidden; }
   .event.moving { opacity: 0.4; }
+  .event.lifted { opacity: 0.35; box-shadow: 0 0 0 2px #1a73e8; }
+  .drag-ghost { z-index: 6; box-shadow: 0 6px 16px rgba(26,115,232,0.35); }
   body.placing .hour-cell, body.placing .event { cursor: copy; }
 
   /* Long-press menu: slides up from the bottom on touch screens */
@@ -3045,6 +3047,7 @@
   let phoneView = window.innerWidth <= 500 ? 3 : 7;
   try { const v = Number(localStorage.getItem(PHONE_VIEW_KEY)); if ([1, 3, 7].includes(v)) phoneView = v; } catch (_) {}
   let placing = null;       // the session being copied or moved by touch
+  let touchDragId = null;   // the session a finger is dragging right now
   let touchInput = false;   // was the last press a finger?
   if (window.matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('touch');
   function viewDays() { return isMobile() ? phoneView : 7; }
@@ -5103,6 +5106,7 @@
     const start = viewStart(), days = viewDays();
     grid.style.setProperty('--days', days);
     grid.classList.toggle('roomy', days <= 3);
+    keepHeldSession();
     let html = '';
     // Only render rows for the working window (e.g. 6 AM → 9 PM start, last row ends 10 PM)
     for (let h = VISIBLE_START_HOUR; h < VISIBLE_END_HOUR; h++) {
@@ -5156,7 +5160,19 @@
     setTimeout(renderNowLine, 0);
   }
 
+  // A session a finger is dragging: the phone keeps sending the drag to that
+  // element, so it must stay in the page. Park it, hidden, outside the grid
+  // before the grid is redrawn; a fresh copy is drawn in its place.
+  function keepHeldSession() {
+    document.querySelectorAll('.event.lifted').forEach(e => {
+      e.className = 'drag-anchor';
+      e.hidden = true;
+      document.getElementById('weekBody').appendChild(e);
+    });
+  }
+
   function renderEvents() {
+    keepHeldSession();
     document.querySelectorAll('.event').forEach(e => e.remove());
     const start = viewStart(), days = viewDays();
     const end = new Date(start); end.setDate(end.getDate() + days);
@@ -5190,7 +5206,8 @@
       const unpaidCls = isEffectivelyUnpaid(ev) ? ' unpaid' : '';
       const roomy = days <= 3; // bigger text in the phone's Day and 3 days views
       const sizeCls = (height < (roomy ? 44 : 34) ? (height < 20 ? ' compact tiny' : ' compact') : (height < (roomy ? 62 : 46) ? ' no-client-line' : ''))
-        + (placing && placing.kind === 'move' && placing.id === ev.id ? ' moving' : '');
+        + (placing && placing.kind === 'move' && placing.id === ev.id ? ' moving' : '')
+        + (touchDragId === ev.id ? ' lifted' : '');
       eventEl.className = 'event' + unpaidCls + statusCls + reminderCls + sizeCls;
       eventEl.setAttribute('draggable', String(!document.documentElement.classList.contains('touch')));
       eventEl.dataset.id = ev.id;
@@ -8023,7 +8040,8 @@
 
   // =========================================================================
   // Touch gestures on the calendar
-  //   hold a session       its menu (copy, move, paid, cancel...)
+  //   hold a session       then drag it to a new day and time; or let go
+  //                        without moving for its menu (copy, paid, cancel...)
   //   hold an empty time   paste there, when something was copied
   //   swipe left / right   next / previous days
   //   pinch                zoom
@@ -8041,7 +8059,7 @@
     function hold() {
       press.held = true;
       if (navigator.vibrate) navigator.vibrate(12);
-      if (press.event) { showEventContextMenu(press.x, press.y, press.event.dataset.id); return; }
+      if (press.event) { liftSession(); return; }
       const cell = press.cell;
       if (cell && eventClipboard) {
         startPlacing('copy', null, null);
@@ -8071,6 +8089,7 @@
       }
       if (!press) return;
       const t = e.touches[0];
+      if (press.drag) { e.preventDefault(); dragTo(t.clientX, t.clientY); return; }
       if (press.held) { e.preventDefault(); return; }
       if (Math.hypot(t.clientX - press.x, t.clientY - press.y) > 10) drop();
     }, { passive: false });
@@ -8080,6 +8099,7 @@
       if (!press) return;
       const p = press, t = e.changedTouches[0];
       press = null;
+      if (p.drag) { if (e.cancelable) e.preventDefault(); finishDrag(p.drag); return; }
       if (p.held) { if (e.cancelable) e.preventDefault(); return; } // no tap after a hold
       swipe(e, p, t);
     }
@@ -8096,7 +8116,105 @@
       }
     }
     area.addEventListener('touchend', end, { passive: false });
-    area.addEventListener('touchcancel', () => { drop(); press = null; pinch = null; });
+    area.addEventListener('touchcancel', () => { drop(); if (press && press.drag) cancelDrag(press.drag); press = null; pinch = null; });
+
+    // ---- Dragging a session with a finger ----
+    // Hold it until it lifts, then move: the outline shows where it lands,
+    // in 15-minute steps. Near the top or bottom the calendar scrolls; held
+    // at the left or right edge it turns to the previous or next days.
+    // Letting go without moving opens the session's menu, as before.
+    function liftSession() {
+      const ev = events.find(x => x.id === press.event.dataset.id);
+      if (!ev) return;
+      const len = Math.max(15, timeToMin(ev.end) - timeToMin(ev.start));
+      const top = press.event.getBoundingClientRect().top;
+      press.drag = { id: ev.id, title: ev.title || 'Session', len, grabMin: (press.y - top) / PIXELS_PER_HOUR * 60,
+                     startX: press.x, startY: press.y, moved: false, at: null, x: press.x, y: press.y, edge: null, raf: 0 };
+      press.event.classList.add('lifted');
+      touchDragId = ev.id;
+    }
+    function dragTo(x, y) {
+      const d = press.drag;
+      d.x = x; d.y = y;
+      if (!d.moved && Math.hypot(x - d.startX, y - d.startY) < 8) return;
+      d.moved = true;
+      hideTimeTip();
+      dropSpot(d);
+      if (!d.raf) d.raf = requestAnimationFrame(() => edgeLoop(d));
+    }
+    // Which day and time the session would land on, from the finger's place
+    function dropSpot(d) {
+      const grid = document.getElementById('weekGrid');
+      const cell = document.elementsFromPoint(Math.max(1, d.x), d.y).find(el => el.classList.contains('hour-cell'))
+        || document.elementsFromPoint(d.x, Math.min(Math.max(d.y, area.getBoundingClientRect().top + 2), area.getBoundingClientRect().bottom - 2))
+             .find(el => el.classList.contains('hour-cell'));
+      const date = cell ? cell.dataset.date : (d.at && d.at.date);
+      if (!date) return;
+      const raw = VISIBLE_START_HOUR * 60 + (d.y - grid.getBoundingClientRect().top) / PIXELS_PER_HOUR * 60 - d.grabMin;
+      const min = Math.max(VISIBLE_START_HOUR * 60, Math.min(VISIBLE_END_HOUR * 60 - d.len, Math.round(raw / 15) * 15));
+      if (!d.at || d.at.date !== date || d.at.min !== min) {
+        d.at = { date, min };
+        drawDragGhost(d);
+      }
+    }
+    function drawDragGhost(d) {
+      document.querySelectorAll('.drag-ghost').forEach(g => g.remove());
+      if (!d.at) return;
+      const grid = document.getElementById('weekGrid');
+      const day = Math.round((parseDate(d.at.date) - viewStart()) / 86400000), days = viewDays();
+      if (day < 0 || day >= days) return;
+      const left = grid.querySelector('.hour-label').getBoundingClientRect().width;
+      const width = (grid.getBoundingClientRect().width - left) / days;
+      const g = document.createElement('div');
+      g.className = 'place-ghost drag-ghost';
+      g.style.left = (left + day * width + 2) + 'px';
+      g.style.width = (width - 4) + 'px';
+      g.style.top = ((d.at.min / 60 - VISIBLE_START_HOUR) * PIXELS_PER_HOUR) + 'px';
+      g.style.height = Math.max(18, d.len / 60 * PIXELS_PER_HOUR) + 'px';
+      g.textContent = niceTime(d.at.min) + ' ' + d.title;
+      grid.appendChild(g);
+    }
+    // Scroll near the top or bottom; change days when held at the side
+    function edgeLoop(d) {
+      d.raf = 0;
+      if (!press || press.drag !== d) return;
+      const r = area.getBoundingClientRect();
+      const zone = 48;
+      let dy = 0;
+      if (d.y < r.top + zone) dy = -Math.ceil((r.top + zone - d.y) / 4);
+      else if (d.y > r.bottom - zone) dy = Math.ceil((d.y - (r.bottom - zone)) / 4);
+      if (dy) { const before = area.scrollTop; area.scrollTop += dy; if (area.scrollTop !== before) dropSpot(d); }
+      const side = d.x < r.left + 22 ? -1 : d.x > r.right - 22 ? 1 : 0;
+      if (!side) d.edge = null;
+      else if (!d.edge || d.edge.side !== side) d.edge = { side, since: Date.now() };
+      else if (Date.now() - d.edge.since > 650) {
+        d.edge.since = Date.now();
+        const keep = area.scrollTop;
+        navigateWeek(side, viewDays() === 7 ? 7 : 1);
+        area.scrollTop = keep;
+        d.at = null;
+        dropSpot(d);
+        if (navigator.vibrate) navigator.vibrate(8);
+      }
+      d.raf = requestAnimationFrame(() => edgeLoop(d));
+    }
+    function cancelDrag(d) {
+      if (d.raf) cancelAnimationFrame(d.raf);
+      document.querySelectorAll('.drag-ghost').forEach(g => g.remove());
+      document.querySelectorAll('.event.lifted').forEach(el => el.classList.remove('lifted'));
+      document.querySelectorAll('.drag-anchor').forEach(el => el.remove());
+      touchDragId = null;
+    }
+    function finishDrag(d) {
+      cancelDrag(d);
+      if (!d.moved) { showEventContextMenu(d.startX, d.startY, d.id); return; }
+      const ev = events.find(x => x.id === d.id);
+      if (!ev || !d.at || (ev.date === d.at.date && timeToMin(ev.start) === d.at.min)) return;
+      const where = niceDay(d.at.date) + ', ' + niceTime(d.at.min);
+      handleEventDrop(d.id, d.at.date, Math.floor(d.at.min / 60), d.at.min % 60);
+      logActivity('edit', 'Moved "' + (ev.title || 'event') + '" to ' + d.at.date + ' at ' + ev.start, 'event', ev.id);
+      shortcutToast('Moved to ' + where);
+    }
     // The row of days can be swiped too
     let headPress = null;
     const head = document.getElementById('weekHeader');
