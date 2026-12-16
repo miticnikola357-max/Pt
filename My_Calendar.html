@@ -1835,6 +1835,10 @@
   .gcal-value { white-space: pre-wrap; overflow-wrap: anywhere; }
   .gcal-foot { margin: 12px 0 14px; font-size: 12px; color: #70757a; line-height: 1.45; }
   .gcal-body .btn { display: inline-block; text-decoration: none; }
+  .gcal-from { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 10px 12px; background: #eef0fb; border-radius: 8px; color: #283593; font-size: 13px; line-height: 1.45; }
+  .gcal-from[hidden] { display: none; }
+  .gcal-from .gcal-badge { margin: 2px 0 0; flex: none; }
+  .gcal-from a { color: #1a73e8; white-space: nowrap; }
   body.placing .hour-cell, body.placing .event { cursor: copy; }
 
   /* Long-press menu: slides up from the bottom on touch screens */
@@ -2847,6 +2851,7 @@
       </div>
     </div>
     <div class="modal-body">
+      <div class="gcal-from" id="gcalFrom" hidden></div>
       <div class="session-actions" id="sessionActions" hidden>
         <button type="button" onclick="startPlacing('copy', editingEventId)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></svg>Copy</button>
         <button type="button" onclick="startPlacing('move', editingEventId)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>Move</button>
@@ -6956,6 +6961,7 @@
     selectedDays = [];
     userEditedTitle = false;
     document.getElementById('eventModalTitle').textContent = 'New event';
+    document.getElementById('gcalFrom').hidden = true;
     document.getElementById('sessionActions').hidden = true;
     document.getElementById('deleteBtn').style.display = 'none';
     document.getElementById('icsBtn').style.display = 'none';
@@ -7008,6 +7014,7 @@
     selectedColor = ev.color || '#039be5';
     selectedDays = [];
     userEditedTitle = true; // existing event: don't overwrite title on client change
+    document.getElementById('gcalFrom').hidden = true;
     document.getElementById('sessionActions').hidden = false;
     document.getElementById('eventModalTitle').textContent = ev.seriesId ? 'Edit event (part of series)' : 'Edit event';
     document.getElementById('deleteBtn').style.display = 'inline-block';
@@ -8578,6 +8585,8 @@
   // before today are left alone. A Google event that matches one of your
   // sessions (same day, same start, same first name) is already here, so it
   // isn't drawn twice. Change or delete it in Google; it updates here.
+  // Tap one to make it a session: the window opens with its name and time,
+  // and the price (and client) of your latest session with that same name.
   const GCAL = 'Google Calendar';
   const GCAL_OFF_KEY = 'mycal-gcal-off';
   const GCAL_CACHE = { staleTime: 60000, gcTime: 86400000 };
@@ -8869,6 +8878,92 @@
   function openGcalEvent(gid, date) {
     const g = gcalData && gcalData.items.find(x => x.gid === gid && x.date === date);
     if (!g) return;
+    if (g.allDay) showGcalDetails(g);
+    else openSessionFromGoogle(g);
+  }
+
+  // Your sessions with the same name, newest first: those up to that day,
+  // then later ones. The whole name counts first, then the first name.
+  function gcalFullKey(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}+/gu, '')
+      .split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ');
+  }
+  function gcalHistory(title, date) {
+    const first = gcalNameKey(title), full = gcalFullKey(title);
+    if (!first) return [];
+    const clientKey = ev => ev.clientId ? gcalNameKey((getClientById(ev.clientId) || {}).name) : '';
+    let same = events.filter(ev => !ev.isReminder && gcalFullKey(ev.title) === full);
+    if (!same.length) same = events.filter(ev => !ev.isReminder
+      && (gcalNameKey(ev.title) === first || clientKey(ev) === first));
+    const when = ev => ev.date + ' ' + (ev.start || '');
+    same.sort((a, b) => when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : 0);
+    return same.filter(ev => ev.date <= date).concat(same.filter(ev => ev.date > date));
+  }
+
+  // A Google event, as a new session: Save adds it to your calendar
+  function openSessionFromGoogle(g) {
+    openCreateModal(g.date, Math.floor(g.startMin / 60), g.startMin % 60);
+    document.getElementById('eventModalTitle').textContent = 'New session';
+    document.getElementById('eventStart').value = minToTime(g.startMin);
+    document.getElementById('eventEnd').value = minToTime(g.endMin);
+    document.getElementById('eventTitle').value = g.title;
+    userEditedTitle = true; // keep Google's name if a client is picked
+    const notes = gcalPlain(g.notes).replace(/\s*\n\s*/g, ' · ');
+    if (notes) document.getElementById('eventDesc').value = notes.slice(0, 300);
+
+    // The price, client and colour of your latest session with this name
+    const hist = gcalHistory(g.title, g.date);
+    const last = hist.find(ev => !ev.free && eventValue(ev) > 0) || hist.find(ev => ev.free);
+    let client = last && last.clientId ? getClientById(last.clientId) : null;
+    if (!hist.length) {
+      // Never booked here under this name: a client card with it still gives the price
+      client = clients.find(c => !c.archived && gcalNameKey(c.name) === gcalNameKey(g.title)) || null;
+    }
+    if (client) {
+      populateClientDropdown(client.id);
+      document.getElementById('eventClient').value = client.id;
+    }
+    if (last && last.color) {
+      selectedColor = last.color;
+      renderColorPicker('colorPicker', selectedColor, function pick(c) {
+        selectedColor = c;
+        renderColorPicker('colorPicker', selectedColor, pick);
+      });
+    }
+    const priceBox = document.getElementById('eventPrice');
+    const value = last && !last.free ? eventValue(last) : 0;
+    const rate = client ? clientPerSession(client) : 0;
+    document.querySelector('input[name="payMode"][value="' + (last && last.free ? 'free' : 'paid') + '"]').checked = true;
+    userEditedPrice = !!client && value > 0 && value !== rate; // a one-off price stays as it was
+    if (!client || userEditedPrice) priceBox.value = value > 0 ? value : '';
+    updatePaymentUI();
+
+    // Say where it all came from
+    const note = document.getElementById('gcalFrom');
+    note.textContent = '';
+    const badge = document.createElement('span');
+    badge.className = 'gcal-badge';
+    badge.textContent = 'G';
+    const text = document.createElement('span');
+    const who = client ? client.name : g.title;
+    let line = 'From your Google Calendar. ';
+    if (last && last.free) line += 'Your last session with ' + who + ' (' + niceDay(last.date) + ') was free, so this one is too.';
+    else if (last && value > 0) line += 'Price ' + fmtMoney(value) + ', same as your session with ' + who + ' on ' + niceDay(last.date) + '.';
+    else if (client && rate > 0) line += 'Price from ' + client.name + '\'s client card.';
+    else line += 'No earlier session with this name: type the price.';
+    text.textContent = line + ' Check it, then tap Save. ';
+    if (/^https:\/\//i.test(g.link)) {
+      const a = document.createElement('a');
+      a.href = g.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.textContent = 'See it in Google';
+      text.appendChild(a);
+    }
+    note.append(badge, text);
+    note.hidden = false;
+  }
+
+  // An all-day Google event: what it is, read-only
+  function showGcalDetails(g) {
     document.getElementById('gcalTitle').textContent = g.title;
     const body = document.getElementById('gcalBody');
     body.textContent = '';
@@ -8924,7 +9019,7 @@
     else if (!gcalWatch) text = 'Google events show from today on. Go to today or later to see them.';
     else if (!gcalData) text = 'Reading your Google Calendar…';
     else {
-      text = 'Your Google events show in light purple with a G, from today on.';
+      text = 'Your Google events show in light purple with a G, from today on. Tap one to add it as a session.';
       const m = gcalCounts.matched;
       if (m) text += ' ' + m + (m === 1 ? ' is' : ' are') + ' already in your calendar on these days, so '
         + (m === 1 ? 'it isn\'t' : 'they aren\'t') + ' shown twice.';
