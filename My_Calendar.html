@@ -2025,6 +2025,11 @@
       <span class="topmenu-icon">&#128221;</span>
       <span>Activity log</span>
     </div>
+    <div class="topmenu-divider"></div>
+    <div class="topmenu-item" onclick="topMenuPick('phone')">
+      <span class="topmenu-icon">&#128241;</span>
+      <span>Send sessions to phone calendar</span>
+    </div>
     <div class="topmenu-item" id="installItem" hidden>
       <span class="topmenu-icon">&#128187;</span>
       <span id="installLabel">Install on this computer</span>
@@ -2178,6 +2183,10 @@
         <button class="backup-btn" onclick="testNotification()" style="width:100%; margin-bottom:6px;">
           <span class="bb-icon">&#128227;</span>
           <span>Test notification</span>
+        </button>
+        <button class="backup-btn" onclick="sendUpcomingToPhone()" style="width:100%; margin-bottom:6px;" title="Put your upcoming sessions in your phone's own calendar, each with an alert, so it alerts you even when this app is closed">
+          <span class="bb-icon">&#128241;</span>
+          <span>Send sessions to phone calendar</span>
         </button>
       </div>
       <div class="backup-hint" id="notifHint">
@@ -5450,10 +5459,60 @@
     const ics = buildIcsForEvent(ev);
     const safeTitle = (ev.title || 'session').replace(/[^a-z0-9-]+/gi, '-').slice(0, 40);
     const fname = `${ev.date}-${safeTitle}.ics`;
-    saveFile(fname, ics);
+    saveFile(fname, ics).then(ok => {
+      if (!ok) return;
+      ev.phoneSent = phoneStamp(ev);
+      ev.phoneSeq = (ev.phoneSeq || 0) + 1;
+      saveEvents();
+    });
   }
 
-  function buildIcsForEvent(ev) {
+  // ----- Send many sessions to the phone's own calendar at once -----
+  // The phone's calendar gives the alerts, so they come even when this app is
+  // closed. Each session remembers what was sent, so next time only new or
+  // changed sessions go in the file. A changed session keeps its id with a
+  // higher sequence number, so the phone can update it instead of adding it twice.
+  function phoneStamp(ev) {
+    return ev.date + ' ' + ev.start + '-' + ev.end + ' ' + (ev.title || '');
+  }
+  async function sendUpcomingToPhone() {
+    closeTopMenu();
+    const days = await openDialog({
+      message: 'Send your upcoming sessions to your phone\'s calendar?\n\nEach one gets an alert 30 minutes before (15 for reminders). Your phone gives the alert itself, so it comes even when this app is closed.\n\nWhich sessions?',
+      cancelValue: null,
+      buttons: [{ label: 'Cancel', value: null }, { label: 'Next 7 days', value: 7 }, { label: 'Next 30 days', value: 30, primary: true }]
+    });
+    if (!days) return;
+    const now = new Date();
+    const todayStr = fmtDate(now);
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const last = new Date(now); last.setDate(last.getDate() + days);
+    const lastStr = fmtDate(last);
+    const upcoming = events.filter(ev =>
+      ev.status !== 'cancelled' && ev.date && ev.start && ev.end && ev.date <= lastStr &&
+      (ev.date > todayStr || (ev.date === todayStr && timeToMin(ev.start) > nowMin)));
+    if (!upcoming.length) { showNotice('There are no upcoming sessions in the next ' + days + ' days.'); return; }
+    let list = upcoming.filter(ev => ev.phoneSent !== phoneStamp(ev));
+    if (!list.length) {
+      if (!await askConfirm('All ' + upcoming.length + ' upcoming session' + (upcoming.length === 1 ? ' was' : 's were') + ' already sent to your phone. Send them again?\n\nYour phone may then show some of them twice.', 'Send again')) return;
+      list = upcoming;
+    }
+    list = list.slice().sort((a, b) => (a.date + a.start < b.date + b.start ? -1 : 1));
+    const lines = [];
+    list.forEach(ev => lines.push(...icsEventLines(ev)));
+    if (!await saveFile('sessions-' + todayStr + '.ics', icsWrap(lines))) return;
+    list.forEach(ev => { ev.phoneSent = phoneStamp(ev); ev.phoneSeq = (ev.phoneSeq || 0) + 1; });
+    saveEvents();
+    logActivity('edit', 'Sent ' + list.length + ' session' + (list.length === 1 ? '' : 's') + ' to the phone calendar', 'event', null);
+    showNotice('Saved a calendar file with ' + list.length + ' session' + (list.length === 1 ? '' : 's') + '.\n\nOn iPhone: open the file (in Downloads or the Files app) and tap Add All. They go into your iPhone Calendar with their alerts.\n\nNext time, only new or changed sessions are sent.');
+  }
+
+  function buildIcsForEvent(ev) { return icsWrap(icsEventLines(ev)); }
+  function icsWrap(veventLines) {
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//MyCalendar//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH']
+      .concat(veventLines, ['END:VCALENDAR']).join('\r\n');
+  }
+  function icsEventLines(ev) {
     const [y, mo, d] = ev.date.split('-').map(Number);
     const [sh, sm] = ev.start.split(':').map(Number);
     const [eh, em] = ev.end.split(':').map(Number);
@@ -5479,13 +5538,9 @@
     const uid = `${ev.id}@mycalendar.local`;
 
     return [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//MyCalendar//EN',
-      'CALSCALE:GREGORIAN',
-      'METHOD:PUBLISH',
       'BEGIN:VEVENT',
       `UID:${uid}`,
+      `SEQUENCE:${ev.phoneSeq || 0}`,
       `DTSTAMP:${dtStamp}`,
       `DTSTART;TZID=${tz}:${dtStart}`,
       `DTEND;TZID=${tz}:${dtEnd}`,
@@ -5496,9 +5551,8 @@
       `DESCRIPTION:${icsEscape(summary)} in ${ev.isReminder ? 15 : 30} minutes`,
       `TRIGGER:-PT${ev.isReminder ? 15 : 30}M`,
       'END:VALARM',
-      'END:VEVENT',
-      'END:VCALENDAR'
-    ].filter(Boolean).join('\r\n');
+      'END:VEVENT'
+    ].filter(Boolean);
   }
 
   function icsEscape(s) {
@@ -5523,7 +5577,7 @@
     document.getElementById('notifHint').innerHTML = (hasSystemAlerts()
       ? 'You get a desktop alert 30 min before each session, while this app is open.'
       : 'The alert shows on this screen 30 min before each session, while the app is open.')
-      + ' For alerts when it\'s closed, use <strong>Add to phone calendar</strong> in a session.';
+      + ' For alerts when it\'s closed, use <strong>Send sessions to phone calendar</strong>: your phone then alerts you itself.';
   }
 
   async function toggleNotifications() {
@@ -5619,6 +5673,7 @@
     else if (which === 'potentials') openPotentialsList();
     else if (which === 'trash')  openTrashModal();
     else if (which === 'activity') openActivityLog();
+    else if (which === 'phone') sendUpcomingToPhone();
     else if (which === 'sidebar') openSidebar();
     else if (which === 'more') { openSidebar(); document.getElementById('notifBtn').closest('.backup-section').scrollIntoView(); }
   }
@@ -7519,6 +7574,7 @@
     delete newEv.googleEventId;
     delete newEv.googleCalendarId;
     delete newEv.status; // a copy is a new booking, not a cancelled or missed one
+    delete newEv.phoneSent; delete newEv.phoneSeq; // not on the phone yet
     events.push(newEv);
     saveEvents();
     renderAll();
