@@ -78,6 +78,17 @@
   .nav-btn:hover { background: #f1f3f4; }
   .current-period { font-size: 22px; color: #3c4043; font-weight: 400; margin-left: 8px; }
   .topbar-spacer { flex: 1; }
+  .refresh-btn {
+    background: none; border: none; flex: none;
+    width: 40px; height: 40px; border-radius: 50%;
+    cursor: pointer; color: #5f6368;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .refresh-btn:hover { background: #f1f3f4; }
+  .refresh-btn svg { width: 22px; height: 22px; fill: currentColor; }
+  .refresh-btn.spin svg { animation: refresh-spin 0.8s linear infinite; }
+  @keyframes refresh-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .refresh-btn.spin svg { animation-duration: 2.4s; } }
   .view-switcher {
     display: flex; border: 1px solid #dadce0;
     border-radius: 4px; overflow: hidden;
@@ -1871,6 +1882,7 @@
     .topbar .period-wrap input { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; cursor: pointer; }
     .topbar .period-wrap input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
     .topbar .sync-status { order: 3; }
+    .topbar .refresh-btn { order: 3; width: 40px; height: 44px; border-radius: 8px; }
     .topbar .today-btn { order: 4; height: 44px; padding: 0 14px; font-size: 15px; border-radius: 8px; }
     .topbar .add-btn { order: 4; display: block; width: 44px; height: 44px; border: none; border-radius: 8px; background: #1a73e8; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
     .topbar .nav-btn { order: 6; width: 40px; height: 40px; font-size: 24px; border: 1px solid #dadce0; border-radius: 8px; }
@@ -2090,6 +2102,9 @@
     <button class="zoom-step" id="zoomInBtn" onclick="zoomStep(1)" title="Zoom in" aria-label="Zoom in">+</button>
   </div>
   <div class="sync-status" id="syncStatus" data-kind="busy" role="status">Opening…</div>
+  <button class="refresh-btn" id="refreshBtn" onclick="refreshGcal()" title="Refresh: match Google Calendar" aria-label="Refresh from Google Calendar">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+  </button>
   <div class="view-switcher">
     <button class="view-btn" data-days="1" onclick="setPhoneView(1)">Day</button>
     <button class="view-btn" data-days="3" onclick="setPhoneView(3)">3 days</button>
@@ -8590,6 +8605,7 @@
   const GCAL = 'Google Calendar';
   const GCAL_OFF_KEY = 'mycal-gcal-off';
   const GCAL_CACHE = { staleTime: 60000, gcTime: 86400000 };
+  const GCAL_FRESH = Object.assign({ refresh: true }, GCAL_CACHE); // skip what was read before
   let gcalApi;                 // the connector bridge: undefined while asking, null when this view has none
   let gcalOn = true;           // the Show / Hide choice, kept on this device
   try { gcalOn = localStorage.getItem(GCAL_OFF_KEY) !== '1'; } catch (_) {}
@@ -8642,7 +8658,7 @@
     }
   }
 
-  async function gcalHeard(w, e) {
+  async function gcalHeard(w, e, fresh) {
     if (gcalWatch !== w) return;
     if (!e || e.type === 'error') { gcalFailed(w, (e && e.error) || {}); return; }
     const result = e.result || {};
@@ -8652,7 +8668,7 @@
     for (let n = 0; page && page.nextPageToken && n < 8; n++) {
       try {
         const more = await gcalApi.callTool(GCAL, 'list_events',
-          Object.assign({}, w.input, { pageToken: page.nextPageToken }), { cache: GCAL_CACHE });
+          Object.assign({}, w.input, { pageToken: page.nextPageToken }), { cache: fresh ? GCAL_FRESH : GCAL_CACHE });
         page = more.payload;
         const extra = gcalItems(page);
         if (!extra) break;
@@ -8724,6 +8740,32 @@
       renderEvents(); // other days on screen by now: they're read next
     } catch (err) {
       gcalFailed(w, err || {});
+    }
+  }
+
+  // The refresh button at the top: read Google Calendar again now, so the
+  // calendar matches it (it also refreshes by itself every 5 minutes)
+  async function refreshGcal() {
+    const btn = document.getElementById('refreshBtn');
+    if (btn.classList.contains('spin')) return;
+    renderAll(); // your own sessions are always current; draw them again
+    if (!gcalOn) { shortcutToast('Google events are hidden. Show them from ☰ → Google Calendar.'); return; }
+    if (gcalApi === null) { shortcutToast('Google Calendar can\'t be reached from this window.'); return; }
+    if (gcalApi === undefined || !storageReady) { shortcutToast('Still connecting…'); return; }
+    gcalDenied = false;  // you asked: try again, even after a no
+    gcalFollow();        // the days on screen
+    const w = gcalWatch;
+    if (!w) { shortcutToast('Google events show from today on.'); return; }
+    btn.classList.add('spin');
+    try {
+      const result = await gcalApi.callTool(GCAL, 'list_events', w.input, { cache: GCAL_FRESH });
+      if (gcalWatch === w) await gcalHeard(w, { type: 'data', result }, true);
+      shortcutToast(gcalWatch === w && gcalData ? 'Up to date with Google Calendar' : 'Refreshed');
+    } catch (err) {
+      gcalFailed(w, err || {});
+      shortcutToast((gcalProblem && gcalProblem.text) || 'Google Calendar didn\'t answer. Try again in a moment.');
+    } finally {
+      btn.classList.remove('spin');
     }
   }
 
