@@ -2021,6 +2021,10 @@
       <span>Trash</span>
       <span class="topmenu-badge" id="topMenuTrashBadge"></span>
     </div>
+    <div class="topmenu-item" onclick="topMenuPick('backups')">
+      <span class="topmenu-icon">&#128339;</span>
+      <span>Daily backups</span>
+    </div>
     <div class="topmenu-item" onclick="topMenuPick('activity')">
       <span class="topmenu-icon">&#128221;</span>
       <span>Activity log</span>
@@ -2253,6 +2257,11 @@
           <span class="bb-icon">&#8593;</span> Import
         </button>
         <input type="file" id="importInput" accept=".json,application/json" style="display:none;" onchange="importBackup(event)">
+      </div>
+      <div style="padding:6px 8px 0;">
+        <button class="backup-btn" onclick="openBackups()" style="width:100%;" title="See and restore the automatic daily backups">
+          <span class="bb-icon">&#128339;</span> Daily backups
+        </button>
       </div>
       <div class="backup-hint" id="backupHint">
         Everything is saved to your Claude account. A backup is an extra copy for you.
@@ -2686,6 +2695,22 @@
       Items here stay restorable for 30 days, then auto-delete.
     </div>
     <div style="padding:12px 24px; max-height:60vh; overflow-y:auto;" id="trashBody"></div>
+  </div>
+</div>
+
+<!-- Daily backups: made automatically, restorable with one tap -->
+<div class="modal-overlay" id="backupsModal">
+  <div class="modal report-modal">
+    <div class="modal-header">
+      <span class="modal-title-text">Daily backups</span>
+      <div class="modal-header-actions">
+        <button class="modal-close" onclick="closeBackups()">&times;</button>
+      </div>
+    </div>
+    <div style="padding:12px 24px; color:#5f6368; font-size:13px; border-bottom:1px solid #e8eaed;">
+      A full copy of your calendar is made automatically every day at 5 AM and kept for 30 days. Restoring puts everything back as it was at that moment.
+    </div>
+    <div style="padding:12px 24px; max-height:60vh; overflow-y:auto;" id="backupsBody"></div>
   </div>
 </div>
 
@@ -5674,6 +5699,7 @@
     else if (which === 'trash')  openTrashModal();
     else if (which === 'activity') openActivityLog();
     else if (which === 'phone') sendUpcomingToPhone();
+    else if (which === 'backups') openBackups();
     else if (which === 'sidebar') openSidebar();
     else if (which === 'more') { openSidebar(); document.getElementById('notifBtn').closest('.backup-section').scrollIntoView(); }
   }
@@ -5743,40 +5769,130 @@
   function updateBackupHint() {
     const hint = document.getElementById('backupHint');
     if (!hint) return;
-    const last = appPrefs.lastBackup;
-    if (!last) {
-      hint.textContent = 'Everything is saved to your Claude account. Click Export to keep your own copy too.';
-      return;
-    }
-    const d = new Date(last);
-    const hoursAgo = (Date.now() - d.getTime()) / 36e5;
-    let when;
-    if (hoursAgo < 1) when = 'just now';
-    else if (hoursAgo < 24) when = `${Math.floor(hoursAgo)}h ago`;
-    else when = d.toLocaleDateString();
-    hint.textContent = `Last backup: ${when}. The app asks once a day.`;
+    const auto = backupList.find(b => !/before-restore/.test(b.id));
+    hint.textContent = 'A full copy is made automatically every day at 5 AM and kept for 30 days.'
+      + (auto ? ' Last one: ' + backupWhen(auto) + '.' : '')
+      + ' Export saves an extra copy as a file.';
   }
 
-  // Daily auto-backup: if we haven't backed up in the last ~22 hours, ask the user
-  // (so the file download dialog isn't a surprise).
-  function checkDailyBackup() {
-    const last = appPrefs.lastBackup;
-    const now = Date.now();
-    const lastTs = last ? new Date(last).getTime() : 0;
-    const hours = (now - lastTs) / 36e5;
-    if (hours >= 22) {
-      // Defer to next tick so the page is fully rendered first
-      setTimeout(async () => {
-        if (!downloadsApi) return; // this view can't hand over files
-        if (await askConfirm('Daily backup\n\nIt has been more than a day since your last backup. Download a fresh copy now?\n\n(Saves a file you can keep with the rest of your records.)', 'Download', 'Not now')) {
-          exportBackup();
-        } else {
-          // Snooze for 6 hours so we don't ask again immediately
-          appPrefs.lastBackup = new Date(now - (22 - 6) * 36e5).toISOString();
-          queueSave();
-          updateBackupHint();
-        }
-      }, 1200);
+  // =========================================================================
+  // AUTOMATIC DAILY BACKUPS
+  // A full copy of everything goes into this app's own storage once a day: at
+  // 5 AM by a scheduled job, or, if that didn't run, the first time the app is
+  // open after 5 AM. The last 30 days are kept. Nothing to click or allow.
+  //   backups/<id>        { createdAt, label, by, parts, bytes, sessions, clients }
+  //   backupParts/<id>-N  { chunk }  the copy as JSON text, cut into pieces
+  // The meta document is written last, so a listed backup is always complete.
+  // =========================================================================
+  const BACKUP_KEEP_DAYS = 30, BACKUP_HOUR = 5, BACKUP_CHUNK = 120000;
+  let backupList = [];
+  let backupRunning = false;
+
+  async function listBackups() {
+    const snap = await db.collection('backups').get();
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }
+  async function writeBackup(id, label) {
+    const text = JSON.stringify({ version: 1, docs: localDocs() });
+    const parts = Math.max(1, Math.ceil(text.length / BACKUP_CHUNK));
+    for (let i = 0; i < parts; i++) {
+      const chunk = text.slice(i * BACKUP_CHUNK, (i + 1) * BACKUP_CHUNK);
+      await withRetry(() => db.doc('backupParts/' + id + '-' + i).set({ chunk }));
+    }
+    await withRetry(() => db.doc('backups/' + id).set({
+      createdAt: new Date().toISOString(), label, by: 'app', parts, bytes: text.length,
+      sessions: events.filter(e => !e.isReminder).length, clients: clients.length
+    }));
+  }
+  async function pruneBackups() {
+    const cutoff = Date.now() - BACKUP_KEEP_DAYS * 86400000;
+    for (const b of await listBackups()) {
+      if (new Date(b.createdAt).getTime() >= cutoff) continue;
+      await db.doc('backups/' + b.id).delete();
+      for (let i = 0; i < (b.parts || 1); i++) await db.doc('backupParts/' + b.id + '-' + i).delete();
+    }
+    backupList = await listBackups();
+  }
+  // Make today's copy if the 5 AM job hasn't (before 5 AM, yesterday's counts)
+  async function autoBackup() {
+    if (!db || !storageReady || storageDead || backupRunning || !hasAnyData()) return;
+    backupRunning = true;
+    try {
+      const day = new Date();
+      if (day.getHours() < BACKUP_HOUR) day.setDate(day.getDate() - 1);
+      const id = fmtDate(day);
+      const have = await db.doc('backups/' + id).get();
+      if (have.metadata && have.metadata.fromCache) return; // can't tell yet
+      if (!have.exists) await writeBackup(id, 'Daily backup');
+      await pruneBackups();
+      updateBackupHint();
+    } catch (err) {
+      console.error('Automatic backup failed', err);
+    } finally {
+      backupRunning = false;
+    }
+  }
+
+  function backupWhen(b) {
+    const d = new Date(b.createdAt);
+    return niceDay(fmtDate(d)) + ' ' + d.getFullYear() + ', ' + niceTime(d.getHours() * 60 + d.getMinutes());
+  }
+  async function openBackups() {
+    closeSidebar();
+    closeTopMenu();
+    const body = document.getElementById('backupsBody');
+    body.innerHTML = '<div style="padding:24px; text-align:center; color:#80868b;">Loading…</div>';
+    document.getElementById('backupsModal').classList.add('show');
+    if (!db) { body.innerHTML = '<div style="padding:24px; text-align:center; color:#80868b;">Backups can\'t be reached here.</div>'; return; }
+    try { backupList = await listBackups(); }
+    catch (err) { body.innerHTML = '<div style="padding:24px; text-align:center; color:#c5221f;">Couldn\'t load the backups. Try again in a moment.</div>'; return; }
+    if (!backupList.length) {
+      body.innerHTML = '<div style="padding:24px; text-align:center; color:#80868b;">No backups yet. The first one is made at the next 5 AM, or right away when the app opens after 5 AM.</div>';
+      return;
+    }
+    body.innerHTML = backupList.map(b =>
+      '<div class="trash-row"><div class="trash-row-info">'
+      + '<div class="trash-row-title">' + escapeHtml(backupWhen(b)) + '</div>'
+      + '<div class="trash-row-meta">' + escapeHtml(b.label || 'Backup') + ' &middot; '
+      + escapeHtml(String(b.sessions ?? '?')) + ' sessions &middot; ' + escapeHtml(String(b.clients ?? '?')) + ' clients</div>'
+      + '</div><div class="trash-row-actions">'
+      + '<button class="btn-restore" data-id="' + escapeHtml(b.id) + '">Restore</button>'
+      + '</div></div>').join('');
+    body.querySelectorAll('.btn-restore').forEach(btn => { btn.onclick = () => restoreBackup(btn.dataset.id); });
+  }
+  function closeBackups() {
+    document.getElementById('backupsModal').classList.remove('show');
+  }
+  async function restoreBackup(id) {
+    const b = backupList.find(x => x.id === id);
+    if (!b) return;
+    const when = backupWhen(b);
+    if (!await askConfirm('Restore the backup from ' + when + '?\n\nThe whole calendar goes back to how it was then. Changes made after it are undone.\n\nA copy of how everything is right now is kept first, so you can come back to it.', 'Restore')) return;
+    try {
+      let text = '';
+      for (let i = 0; i < (b.parts || 1); i++) {
+        const part = await withRetry(() => db.doc('backupParts/' + id + '-' + i).get());
+        if (!part.exists) throw new Error('a piece of this backup is missing');
+        text += part.data().chunk;
+      }
+      const docs = JSON.parse(text).docs;
+      if (!docs || typeof docs !== 'object') throw new Error('it could not be read');
+      const now = new Date();
+      await writeBackup(fmtDate(now) + '-' + String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0') + '-before-restore',
+        'Before restoring ' + when);
+      new Set([...Object.keys(localDocs()), ...Object.keys(docs)]).forEach(path => {
+        if (!LISTS[path] && !MONTHLY[path.split('/')[0]]) return;
+        setLocalDoc(path, Array.isArray(docs[path]) ? docs[path] : []);
+      });
+      migrateAll();
+      logActivity('restore', 'Restored the automatic backup from ' + when, 'event', null);
+      closeBackups();
+      refreshScreen();
+      if (await saveNow()) showNotice('Your calendar is back to how it was on ' + when + '.');
+      else if (!storageDead) showNotice('Restored on screen, but not saved yet. Keep the app open until the top bar says Saved.');
+    } catch (err) {
+      showNotice('That backup couldn\'t be restored: ' + (err && err.message ? err.message : err));
     }
   }
 
@@ -7437,6 +7553,7 @@
     renderNowLine();
     updateCounter();
     checkUpcomingNotifications();
+    if (currentDate.getMinutes() === 1) autoBackup(); // a new day while the app stays open
   }, 60000);
 
   let shownDays = viewDays(), shownPhone = isMobile();
@@ -7605,6 +7722,7 @@
         closeClientsDir();
         closeClientDetail();
         closePrediction();
+        closeBackups();
         return;
       }
       // Otherwise: if mouse is on an event, delete that event.
@@ -8324,7 +8442,7 @@
     refreshScreen();
     if (Object.keys(unsavedChanges()).length) queueSave();
     checkUpcomingNotifications();
-    if (hasAnyData()) { showStartCard(null); checkDailyBackup(); }
+    if (hasAnyData()) { showStartCard(null); autoBackup(); }
     else showStartCard('first');
   }
 
