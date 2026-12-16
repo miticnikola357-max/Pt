@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <title>My Calendar</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="claude:search" content="A week-view training calendar and small business tracker for a personal trainer. Book, move and repeat sessions, follow clients and session packages, see paid and unpaid sessions, monthly reports, expenses and income, leads and an earnings forecast. Looks like a classic white and blue calendar with a sidebar of monthly totals. Other names: booking calendar, client session tracker, appointment planner.">
+<meta name="claude:search" content="A week-view training calendar and small business tracker for a personal trainer. Book, move and repeat sessions, follow clients and session packages, see paid and unpaid sessions, monthly reports, expenses and income, leads and an earnings forecast. Shows the events of your Google Calendar too. Looks like a classic white and blue calendar with a sidebar of monthly totals. Other names: booking calendar, client session tracker, appointment planner.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["notifications"]}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <style>
@@ -1821,6 +1821,20 @@
   .event.moving { opacity: 0.4; }
   .event.lifted { opacity: 0.35; box-shadow: 0 0 0 2px #1a73e8; }
   .drag-ghost { z-index: 6; box-shadow: 0 6px 16px rgba(26,115,232,0.35); }
+  /* Events from Google Calendar: light purple with a G, read-only */
+  .event.gcal { background: #eceffa; color: #283593; border: 1px solid #c5cae9; border-left: 3px solid #5c6bc0; cursor: pointer; }
+  .event.gcal:active { cursor: pointer; }
+  .event.gcal .event-time { opacity: 1; color: #3949ab; }
+  .gcal-badge { display: inline-block; margin-left: 4px; padding: 0 3px; border-radius: 3px; background: #5c6bc0; color: #fff; font-size: 9px; font-weight: 700; line-height: 13px; vertical-align: 1px; }
+  .event.compact .gcal-badge { margin-left: 3px; }
+  body.placing .event.gcal { pointer-events: none; }
+  .gcal-chip { margin: 3px 2px 0; padding: 1px 4px; border-radius: 4px; background: #e8eaf6; color: #283593; font-size: 11px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; text-align: left; }
+  .gcal-body { padding: 14px 24px 20px; font-size: 14px; color: #3c4043; }
+  .gcal-row { display: grid; grid-template-columns: 64px 1fr; gap: 8px; padding: 6px 0; }
+  .gcal-label { color: #70757a; font-size: 12px; padding-top: 2px; }
+  .gcal-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .gcal-foot { margin: 12px 0 14px; font-size: 12px; color: #70757a; line-height: 1.45; }
+  .gcal-body .btn { display: inline-block; text-decoration: none; }
   body.placing .hour-cell, body.placing .event { cursor: copy; }
 
   /* Long-press menu: slides up from the bottom on touch screens */
@@ -2036,6 +2050,10 @@
       <span class="topmenu-icon">&#128241;</span>
       <span>Send sessions to phone calendar</span>
     </div>
+    <div class="topmenu-item" onclick="topMenuPick('gcal')">
+      <span class="topmenu-icon">&#128198;</span>
+      <span>Google Calendar</span>
+    </div>
     <div class="topmenu-item" id="installItem" hidden>
       <span class="topmenu-icon">&#128187;</span>
       <span id="installLabel">Install on this computer</span>
@@ -2175,6 +2193,26 @@
         <button class="add-client-btn" title="Add client" onclick="openClientModal()">+</button>
       </div>
       <div id="clientsList"></div>
+    </div>
+
+    <!-- Google Calendar: its events show in the calendar, read-only, from today on -->
+    <div class="backup-section" id="gcalSection">
+      <div class="section-header">
+        <span class="section-title">Google Calendar</span>
+      </div>
+      <div style="padding:0 8px;">
+        <button class="backup-btn" id="gcalAllowBtn" onclick="allowGcal()" style="width:100%; margin-bottom:6px;" hidden>
+          <span class="bb-icon">&#10003;</span>
+          <span>Allow Google Calendar</span>
+        </button>
+        <button class="backup-btn" onclick="toggleGcal()" style="width:100%; margin-bottom:6px;" title="Show or hide the events from your Google Calendar">
+          <span class="bb-icon">&#128198;</span>
+          <span id="gcalBtnLabel">Hide Google events</span>
+        </button>
+      </div>
+      <div class="backup-hint" id="gcalHint">
+        Your Google Calendar events show here from today on.
+      </div>
     </div>
 
     <div class="backup-section">
@@ -2713,6 +2751,19 @@
       A full copy of your calendar is made automatically every day at 5 AM and kept for 30 days. Restoring puts everything back as it was at that moment.
     </div>
     <div style="padding:12px 24px; max-height:60vh; overflow-y:auto;" id="backupsBody"></div>
+  </div>
+</div>
+
+<!-- One event from Google Calendar, read-only -->
+<div class="modal-overlay" id="gcalModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gcalTitle">
+    <div class="modal-header">
+      <span class="modal-title-text" id="gcalTitle"></span>
+      <div class="modal-header-actions">
+        <button class="modal-close" onclick="closeGcalEvent()" aria-label="Close">&times;</button>
+      </div>
+    </div>
+    <div class="gcal-body" id="gcalBody"></div>
   </div>
 </div>
 
@@ -5090,6 +5141,7 @@
       </div>`;
     }
     header.innerHTML = html;
+    gcalHeaderChips(header, start, strip ? 7 : days);
   }
 
   // Which quarter-hour of a calendar cell the mouse is on (0, 15, 30 or 45).
@@ -5174,8 +5226,13 @@
   function renderEvents() {
     keepHeldSession();
     document.querySelectorAll('.event').forEach(e => e.remove());
+    gcalFollow();
     const start = viewStart(), days = viewDays();
     const end = new Date(start); end.setDate(end.getDate() + days);
+    // Google events on these days; a session they overlap gives them half its width
+    const fromGoogle = gcalOnScreen();
+    const besideGoogle = ev => fromGoogle.some(g => !g.allDay && g.date === ev.date
+      && g.startMin < timeToMin(ev.end) && g.endMin > timeToMin(ev.start));
 
     events.forEach(ev => {
       const evDate = parseDate(ev.date);
@@ -5214,7 +5271,7 @@
       eventEl.style.top = top + 'px';
       eventEl.style.height = height + 'px';
       eventEl.style.left = leftOffset + 'px';
-      eventEl.style.width = (dayWidth - 4) + 'px';
+      eventEl.style.width = (besideGoogle(ev) ? dayWidth / 2 - 3 : dayWidth - 4) + 'px';
       eventEl.style.background = ev.color || '#039be5';
 
       eventEl.addEventListener('click', (e) => { e.stopPropagation(); openEditModal(ev.id); });
@@ -5245,7 +5302,9 @@
       eventEl.innerHTML = `<div class="event-title">${escapeHtml(ev.title)}${repeatIcon}${unpaidBadge}${statusBadge}${reminderBadge}</div><div class="event-time">${startStr}<span class="event-end"> – ${endStr}</span></div>${clientLine}`;
       grid.appendChild(eventEl);
     });
+    fromGoogle.forEach(g => { if (!g.allDay) drawGcalEvent(g, start, days); });
     drawPlaceGhost();
+    updateGcalUI();
   }
 
   function handleEventDrop(id, newDate, newHour, newMinute) {
@@ -5717,6 +5776,7 @@
     else if (which === 'activity') openActivityLog();
     else if (which === 'phone') sendUpcomingToPhone();
     else if (which === 'backups') openBackups();
+    else if (which === 'gcal') { openSidebar(); document.getElementById('gcalSection').scrollIntoView(); }
     else if (which === 'sidebar') openSidebar();
     else if (which === 'more') { openSidebar(); document.getElementById('notifBtn').closest('.backup-section').scrollIntoView(); }
   }
@@ -7571,6 +7631,7 @@
     updateCounter();
     checkUpcomingNotifications();
     if (currentDate.getMinutes() === 1) autoBackup(); // a new day while the app stays open
+    gcalFollow(); // from midnight on, the day before is left alone
   }, 60000);
 
   let shownDays = viewDays(), shownPhone = isMobile();
@@ -7740,6 +7801,7 @@
         closeClientDetail();
         closePrediction();
         closeBackups();
+        closeGcalEvent();
         return;
       }
       // Otherwise: if mouse is on an event, delete that event.
@@ -8059,7 +8121,11 @@
     function hold() {
       press.held = true;
       if (navigator.vibrate) navigator.vibrate(12);
-      if (press.event) { liftSession(); return; }
+      if (press.event) {
+        if (press.event.dataset.gid) openGcalEvent(press.event.dataset.gid, press.event.dataset.date);
+        else liftSession();
+        return;
+      }
       const cell = press.cell;
       if (cell && eventClipboard) {
         startPlacing('copy', null, null);
@@ -8503,6 +8569,370 @@
       || manualIncome.length || trashedEvents.length || trashedClients.length);
   }
 
+  // =========================================================================
+  // Google Calendar: its events show here, read-only, from today on
+  // =========================================================================
+  // Read through the Google Calendar connector of your Claude account. Nothing
+  // is copied into this calendar: Google events are only drawn, in light
+  // purple with a G, and never count as sessions, money or backups. Days
+  // before today are left alone. A Google event that matches one of your
+  // sessions (same day, same start, same first name) is already here, so it
+  // isn't drawn twice. Change or delete it in Google; it updates here.
+  const GCAL = 'Google Calendar';
+  const GCAL_OFF_KEY = 'mycal-gcal-off';
+  const GCAL_CACHE = { staleTime: 60000, gcTime: 86400000 };
+  let gcalApi;                 // the connector bridge: undefined while asking, null when this view has none
+  let gcalOn = true;           // the Show / Hide choice, kept on this device
+  try { gcalOn = localStorage.getItem(GCAL_OFF_KEY) !== '1'; } catch (_) {}
+  let gcalWatch = null;        // { key, input, stop } for the days being read
+  let gcalData = null;         // { key, items, at }: what Google sent for them
+  let gcalProblem = null;      // { text, allow } when Google can't be shown
+  let gcalRetried = '';        // one automatic retry per stretch of days
+  let gcalDenied = false;      // refused: don't ask again until you tap Allow or turn it back on
+  let gcalCounts = { shown: 0, matched: 0 };
+
+  function gcalToday() { const d = new Date(currentDate); d.setHours(0, 0, 0, 0); return d; }
+  // Whole weeks around the days on screen, never before today
+  function gcalRange() {
+    const first = viewStart();
+    const last = new Date(first); last.setDate(last.getDate() + viewDays() - 1);
+    let from = startOfWeek(first);
+    const to = startOfWeek(last); to.setDate(to.getDate() + 7);
+    const today = gcalToday();
+    if (from < today) from = today;
+    return from < to ? { from, to } : null;
+  }
+  function gcalZone() {
+    try {
+      const z = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      return /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)+$/.test(z) ? z : '';
+    } catch (_) { return ''; }
+  }
+
+  // Read the days on screen, and keep them current while the app is open
+  function gcalFollow() {
+    if (!gcalApi || !gcalOn || !storageReady || gcalDenied) return;
+    const r = gcalRange();
+    const key = r ? fmtDate(r.from) + '/' + fmtDate(r.to) : '';
+    if (gcalWatch && gcalWatch.key === key) return;
+    if (gcalWatch) gcalWatch.stop();
+    gcalWatch = null;
+    if (gcalData && gcalData.key !== key) gcalData = null;
+    gcalProblem = null;
+    if (!r) return;
+    const input = { startTime: fmtDate(r.from) + 'T00:00:00', endTime: fmtDate(r.to) + 'T00:00:00', orderBy: 'startTime', pageSize: 250 };
+    const zone = gcalZone();
+    if (zone) input.timeZone = zone;
+    const w = { key, input, stop: () => {} };
+    gcalWatch = w;
+    try {
+      w.stop = gcalApi.watchTool(GCAL, 'list_events', input, e => gcalHeard(w, e),
+        { cache: GCAL_CACHE, refetchInterval: 5 * 60000 });
+    } catch (err) {
+      gcalFailed(w, { code: 'bad_request', message: String((err && err.message) || err) });
+    }
+  }
+
+  async function gcalHeard(w, e) {
+    if (gcalWatch !== w) return;
+    if (!e || e.type === 'error') { gcalFailed(w, (e && e.error) || {}); return; }
+    const result = e.result || {};
+    let page = result.payload, items = gcalItems(page);
+    if (!items) { gcalFailed(w, { code: 'unreadable' }); return; }
+    // A long stretch of days comes in pages
+    for (let n = 0; page && page.nextPageToken && n < 8; n++) {
+      try {
+        const more = await gcalApi.callTool(GCAL, 'list_events',
+          Object.assign({}, w.input, { pageToken: page.nextPageToken }), { cache: GCAL_CACHE });
+        page = more.payload;
+        const extra = gcalItems(page);
+        if (!extra) break;
+        items = items.concat(extra);
+      } catch (_) { break; }
+      if (gcalWatch !== w) return;
+    }
+    if (gcalWatch !== w) return;
+    gcalData = { key: w.key, items, at: (result.cache && result.cache.storedAt) || Date.now() };
+    gcalProblem = null;
+    gcalRedraw();
+  }
+
+  function gcalFailed(w, err) {
+    if (gcalWatch !== w) return;
+    const code = err.code || 'upstream_error';
+    const settings = ' in claude.ai, Settings → Connectors, then reopen this app.';
+    const elsewhere = 'Google Calendar can\'t be reached from this window. Open My Calendar in the Claude app or at claude.ai.';
+    const texts = {
+      needs_reauth: 'Google Calendar needs to be signed in again. Reconnect it' + settings,
+      server_not_connected: 'Google Calendar isn\'t connected to your Claude account. Connect it' + settings,
+      server_not_found: 'Google Calendar isn\'t connected to your Claude account. Connect it' + settings,
+      selection_required: 'You have more than one Google Calendar connected. Claude asks which one to use when you open this app.',
+      not_in_manifest: 'Google Calendar isn\'t allowed for this app. Tap Allow to let it in.',
+      consent_required: 'Google Calendar isn\'t allowed for this app. Tap Allow to let it in.',
+      approval_required: 'Google Calendar is waiting for your OK. Tap Allow.',
+      blocked_by_policy: 'Google Calendar can\'t be used from this app.',
+      not_granted: elsewhere,
+      capability_disabled: elsewhere,
+      capability_removed: elsewhere,
+      held_export: err.message || elsewhere,
+      user_changed: '',
+      response_too_large: 'There are too many Google events in these days to show at once.',
+      unreadable: 'Google Calendar sent an answer this app can\'t read.',
+      tool_error: 'Google Calendar answered with a problem: ' + String(err.message || '').slice(0, 160),
+    };
+    const denied = ['needs_reauth', 'server_not_connected', 'server_not_found', 'selection_required', 'not_in_manifest',
+      'consent_required', 'approval_required', 'blocked_by_policy', 'not_granted', 'capability_disabled',
+      'capability_removed', 'held_export', 'user_changed'];
+    if (denied.includes(code)) gcalData = null; // not allowed any more: take its events away
+    if (denied.includes(code) && code !== 'approval_required' && code !== 'selection_required') gcalDenied = true;
+    let text = texts[code];
+    if (text === undefined) {
+      // Google or the connection didn't answer: keep what it sent last
+      text = gcalData
+        ? 'Google Calendar didn\'t answer just now. Showing what it sent at ' + gcalClock(gcalData.at) + '.'
+        : 'Google Calendar didn\'t answer just now. It tries again by itself.';
+      if (err.retryable && gcalRetried !== w.key) {
+        gcalRetried = w.key;
+        setTimeout(() => {
+          if (gcalWatch === w) gcalApi.invalidate(GCAL, 'list_events').catch(() => {});
+        }, Math.min(60000, err.retryAfterMs || 0) + 2000 + Math.random() * 3000);
+      }
+    }
+    gcalProblem = { text, allow: ['not_in_manifest', 'consent_required', 'approval_required'].includes(code) };
+    gcalRedraw();
+  }
+
+  // Only when you tap Allow: one read, which lets Claude ask you
+  async function allowGcal() {
+    const w = gcalWatch;
+    if (!gcalApi || !w) return;
+    gcalDenied = false;
+    gcalProblem = { text: 'Asking Google Calendar…' };
+    updateGcalUI();
+    try {
+      const result = await gcalApi.callTool(GCAL, 'list_events', w.input, { cache: GCAL_CACHE });
+      if (gcalWatch === w) await gcalHeard(w, { type: 'data', result });
+      renderEvents(); // other days on screen by now: they're read next
+    } catch (err) {
+      gcalFailed(w, err || {});
+    }
+  }
+
+  function toggleGcal() {
+    gcalOn = !gcalOn;
+    try { localStorage.setItem(GCAL_OFF_KEY, gcalOn ? '0' : '1'); } catch (_) {}
+    if (gcalWatch) gcalWatch.stop();
+    gcalWatch = null; gcalData = null; gcalProblem = null;
+    gcalDenied = false;
+    gcalRedraw(); // turned back on: reading starts again from here
+  }
+
+  function gcalRedraw() {
+    renderWeekHeader();
+    renderEvents();
+  }
+
+  // Google's answer, as this app draws it. null when it can't be read.
+  function gcalItems(p) {
+    if (typeof p === 'string') { try { p = JSON.parse(p); } catch (_) { return null; } }
+    if (!p || typeof p !== 'object') return null;
+    if (p.events === undefined) return []; // no events in these days
+    if (!Array.isArray(p.events)) return null;
+    const today = fmtDate(gcalToday()), out = [];
+    p.events.forEach(it => {
+      if (!it || typeof it !== 'object' || it.status === 'cancelled') return;
+      if (Array.isArray(it.attendees) && it.attendees.some(a => a && a.self && a.responseStatus === 'declined')) return;
+      const one = { gid: String(it.id || ''), title: String(it.summary || '(No title)'), where: String(it.location || ''),
+                    notes: String(it.description || ''), link: String(it.htmlLink || '') };
+      const s = it.start || {}, e = it.end || {};
+      if (s.dateTime) {
+        const a = new Date(s.dateTime), b = new Date(e.dateTime || s.dateTime);
+        if (isNaN(a) || isNaN(b)) return;
+        const date = fmtDate(a);
+        if (date < today) return; // from today on only
+        const startMin = a.getHours() * 60 + a.getMinutes();
+        let endMin = fmtDate(b) === date ? b.getHours() * 60 + b.getMinutes() : 24 * 60;
+        if (endMin <= startMin) endMin = Math.min(24 * 60, startMin + 30);
+        out.push(Object.assign(one, { date, startMin, endMin, allDay: false }));
+      } else if (s.date) {
+        // All day: one chip on each of its days (Google's end day isn't included)
+        const d = parseDate(s.date), stop = e.date ? parseDate(e.date) : null;
+        if (isNaN(d)) return;
+        for (let n = 0; n < 62; n++) {
+          const date = fmtDate(d);
+          if (date >= today) out.push(Object.assign({}, one, { date, allDay: true }));
+          d.setDate(d.getDate() + 1);
+          if (!stop || isNaN(stop) || d >= stop) break;
+        }
+      }
+    });
+    return out;
+  }
+
+  // The first word of a name, without accents or case: "Nour", "nour PT" and "Nour" match
+  function gcalNameKey(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/\p{M}+/gu, '')
+      .split(/[^\p{L}\p{N}]+/u).filter(Boolean)[0] || '';
+  }
+  // Is this Google event one of your sessions already? Same day, start and name.
+  function gcalAlreadyHere(g) {
+    const name = gcalNameKey(g.title);
+    if (!name) return false;
+    return events.some(ev => ev.date === g.date && ev.start && timeToMin(ev.start) === g.startMin && (
+      gcalNameKey(ev.title) === name
+      || (ev.clientId && gcalNameKey((getClientById(ev.clientId) || {}).name) === name)));
+  }
+
+  // The Google events to draw on the days on screen
+  function gcalOnScreen() {
+    gcalCounts = { shown: 0, matched: 0 };
+    if (!gcalOn || !gcalData) return [];
+    const first = viewStart(), end = viewStart();
+    end.setDate(end.getDate() + viewDays());
+    const from = fmtDate(first), to = fmtDate(end), out = [];
+    gcalData.items.forEach(g => {
+      if (g.date < from || g.date >= to) return;
+      if (!g.allDay && gcalAlreadyHere(g)) { gcalCounts.matched++; return; }
+      out.push(g);
+    });
+    gcalCounts.shown = out.length;
+    return out;
+  }
+
+  function drawGcalEvent(g, start, days) {
+    const visStart = VISIBLE_START_HOUR * 60, visEnd = VISIBLE_END_HOUR * 60;
+    if (g.endMin <= visStart || g.startMin >= visEnd) return;
+    const grid = document.getElementById('weekGrid');
+    const label = grid.querySelector('.hour-label');
+    if (!label) return;
+    const gmtWidth = label.getBoundingClientRect().width;
+    const dayWidth = (grid.getBoundingClientRect().width - gmtWidth) / days;
+    const dayIdx = Math.round((parseDate(g.date) - start) / 86400000);
+    const a = Math.max(g.startMin, visStart), b = Math.min(g.endMin, visEnd);
+    const top = (a - visStart) / 60 * PIXELS_PER_HOUR;
+    const height = Math.max(Math.min(18, PIXELS_PER_HOUR / 2), (b - a) / 60 * PIXELS_PER_HOUR);
+    // Beside a session at the same time: the right half of the day
+    const beside = events.some(ev => ev.date === g.date && ev.start && ev.end
+      && timeToMin(ev.start) < g.endMin && timeToMin(ev.end) > g.startMin);
+    const roomy = days <= 3;
+    const el = document.createElement('div');
+    el.className = 'event gcal' + (height < (roomy ? 44 : 34) ? (height < 20 ? ' compact tiny' : ' compact') : '');
+    el.dataset.gid = g.gid;
+    el.dataset.date = g.date;
+    el.setAttribute('draggable', 'false');
+    const left = gmtWidth + dayIdx * dayWidth + 2;
+    el.style.top = top + 'px';
+    el.style.height = height + 'px';
+    el.style.left = (beside ? left + dayWidth / 2 - 1 : left) + 'px';
+    el.style.width = (beside ? dayWidth / 2 - 3 : dayWidth - 4) + 'px';
+    el.title = g.title + ' (Google Calendar)';
+    const title = document.createElement('div');
+    title.className = 'event-title';
+    title.textContent = g.title;
+    const badge = document.createElement('span');
+    badge.className = 'gcal-badge';
+    badge.textContent = 'G';
+    title.appendChild(badge);
+    const time = document.createElement('div');
+    time.className = 'event-time';
+    const clock = m => formatTime(Math.floor(m / 60) % 24, m % 60);
+    time.textContent = clock(g.startMin);
+    const endPart = document.createElement('span');
+    endPart.className = 'event-end';
+    endPart.textContent = ' – ' + clock(g.endMin);
+    time.appendChild(endPart);
+    el.append(title, time);
+    el.addEventListener('click', e => { e.stopPropagation(); openGcalEvent(g.gid, g.date); });
+    el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); openGcalEvent(g.gid, g.date); });
+    grid.appendChild(el);
+  }
+
+  // All-day Google events: a chip under the day's name
+  function gcalHeaderChips(header, start, n) {
+    if (!gcalOn || !gcalData) return;
+    const cells = header.querySelectorAll('.day-header');
+    for (let i = 0; i < n && i < cells.length; i++) {
+      const d = new Date(start); d.setDate(d.getDate() + i);
+      const date = fmtDate(d);
+      gcalData.items.forEach(g => {
+        if (!g.allDay || g.date !== date) return;
+        const chip = document.createElement('div');
+        chip.className = 'gcal-chip';
+        chip.textContent = g.title;
+        chip.title = g.title + ' (Google Calendar, all day)';
+        chip.addEventListener('click', e => { e.stopPropagation(); openGcalEvent(g.gid, g.date); });
+        cells[i].appendChild(chip);
+      });
+    }
+  }
+
+  function openGcalEvent(gid, date) {
+    const g = gcalData && gcalData.items.find(x => x.gid === gid && x.date === date);
+    if (!g) return;
+    document.getElementById('gcalTitle').textContent = g.title;
+    const body = document.getElementById('gcalBody');
+    body.textContent = '';
+    const row = (label, text) => {
+      if (!text) return;
+      const r = document.createElement('div'); r.className = 'gcal-row';
+      const l = document.createElement('div'); l.className = 'gcal-label'; l.textContent = label;
+      const v = document.createElement('div'); v.className = 'gcal-value'; v.textContent = text;
+      r.append(l, v);
+      body.appendChild(r);
+    };
+    row('When', niceDay(g.date) + (g.allDay ? ', all day' : ', ' + niceTime(g.startMin) + ' – ' + niceTime(g.endMin % 1440)));
+    row('Where', g.where);
+    row('Notes', gcalPlain(g.notes));
+    const foot = document.createElement('p');
+    foot.className = 'gcal-foot';
+    foot.textContent = 'From your Google Calendar. Change or delete it there and it updates here. '
+      + 'It isn\'t one of your sessions, so it doesn\'t count in your totals.';
+    body.appendChild(foot);
+    if (/^https:\/\//i.test(g.link)) {
+      const a = document.createElement('a');
+      a.href = g.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.className = 'btn btn-secondary';
+      a.textContent = 'Open in Google Calendar';
+      body.appendChild(a);
+    }
+    document.getElementById('gcalModal').classList.add('show');
+  }
+  function closeGcalEvent() {
+    document.getElementById('gcalModal').classList.remove('show');
+  }
+  // Google notes can hold formatting: show their words only
+  function gcalPlain(html) {
+    if (!html) return '';
+    const text = String(html).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n');
+    try { return (new DOMParser().parseFromString(text, 'text/html').body.textContent || '').trim(); }
+    catch (_) { return text; }
+  }
+  function gcalClock(ms) {
+    return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+
+  function updateGcalUI() {
+    const hint = document.getElementById('gcalHint');
+    if (!hint) return;
+    document.getElementById('gcalBtnLabel').textContent = gcalOn ? 'Hide Google events' : 'Show Google events';
+    document.getElementById('gcalAllowBtn').hidden = !(gcalOn && gcalProblem && gcalProblem.allow);
+    let text;
+    if (!gcalOn) text = 'Google events are hidden. Your Google Calendar isn\'t read while they are.';
+    else if (gcalApi === null) text = 'Google Calendar can\'t be reached from this window. Open My Calendar in the Claude app or at claude.ai.';
+    else if (gcalApi === undefined || !storageReady) text = 'Connecting to Google Calendar…';
+    else if (gcalProblem) text = gcalProblem.text;
+    else if (!gcalWatch) text = 'Google events show from today on. Go to today or later to see them.';
+    else if (!gcalData) text = 'Reading your Google Calendar…';
+    else {
+      text = 'Your Google events show in light purple with a G, from today on.';
+      const m = gcalCounts.matched;
+      if (m) text += ' ' + m + (m === 1 ? ' is' : ' are') + ' already in your calendar on these days, so '
+        + (m === 1 ? 'it isn\'t' : 'they aren\'t') + ' shown twice.';
+      text += ' Updated ' + gcalClock(gcalData.at) + '.';
+    }
+    hint.textContent = text;
+  }
+
   // ---- The card that covers the calendar while it loads, or on first use ----
   function showStartCard(kind, text) {
     const card = document.getElementById('startCard');
@@ -8524,6 +8954,7 @@
       ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
     use('downloads').then(d => { downloadsApi = d; });
     use('desktop').then(setUpDesktop);
+    use('mcp').then(m => { gcalApi = m; renderEvents(); });
     db = await use('db');
     if (!db) {
       clearTimeout(slow);
