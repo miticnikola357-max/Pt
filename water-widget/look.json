@@ -1,0 +1,15 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "glasses of water drunk today against a goal of 8, add one, undo, week history",
+  "asked": "",
+  "theme": false,
+  "build": "water",
+  "things": ["glass", "water level", "drop", "bottle", "tap", "ripple"],
+  "ideas": [
+    {"name": "Rising water", "body": "the ground fills with blue water from the bottom up to the share of the goal, wave at the top", "holds": "water height = glasses / goal, count big on top", "detail": "no glass outline, no bubbles", "own": true, "ground": "#EAF4FB, #1F7FD1, #0B3B66, #0E1A26 dark", "type": "rounded", "rows": "week bars under the hero in large", "fit": 5, "calm": false},
+    {"name": "Row of glasses", "body": "8 tall rounded glasses side by side, filled ones blue, empty ones faint", "holds": "each glass is one of the goal", "detail": "no reflections", "own": true, "ground": "#FFFFFF, #2A8BE0, #CFE3F5, #111418 dark", "type": "rounded", "rows": "days as dots", "fit": 4, "calm": false},
+    {"name": "Drop ring", "body": "a ring that closes around a drop icon on deep navy", "holds": "ring share = glasses / goal", "detail": "no gradient", "own": false, "ground": "#0D2A4A, #5EC3FF, #FFFFFF", "type": "rounded", "rows": "week as bars", "fit": 4, "calm": false},
+    {"name": "Plain count", "body": "white card, big count in ink, thin blue bar", "holds": "count and bar", "detail": "no shapes", "own": false, "ground": "#FFFFFF, #111111, #2A8BE0, #1C1C1E dark", "type": "default", "rows": "week bars", "fit": 4, "calm": true}
+  ]
+}
