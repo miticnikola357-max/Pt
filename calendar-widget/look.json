@@ -1,0 +1,15 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "today's calendar events: time, title, place; what is now and next",
+  "asked": "",
+  "theme": false,
+  "build": "meeting",
+  "things": ["day planner page", "time chip", "clock face", "timeline line", "tear-off calendar", "sticky note"],
+  "ideas": [
+    {"name": "Time chips", "body": "each row led by a solid time chip, the next one in the accent", "holds": "chip = start time, row = title and place", "detail": "no end times in small", "own": false, "ground": "#FFFFFF, #1A1A1A, #E8492F, #1C1C1E dark", "type": "default", "rows": "chip, title over place", "fit": 5, "calm": false},
+    {"name": "Day line", "body": "a vertical line down the left, events as dots on it, now as a ring", "holds": "dot = event, ring = now", "detail": "no hour grid", "own": false, "ground": "#F3F1EC, #222222, #2F6FE0, #17181A dark", "type": "rounded", "rows": "dot, time, title", "fit": 4, "calm": false},
+    {"name": "Tear-off page", "body": "a big date block on top like a tear-off calendar, events under it", "holds": "date block = today, rows = events", "detail": "no perforation", "own": false, "ground": "#C8102E, #FFFFFF, #1A1A1A, #7A0A1C dark", "type": "default", "rows": "time, title", "fit": 4, "calm": false},
+    {"name": "Plain agenda", "body": "white card, weekday and date, rows of time and title in ink", "holds": "rows", "detail": "no shapes", "own": false, "ground": "#FFFFFF, #111111, #2F6FE0, #1C1C1E dark", "type": "default", "rows": "time column, title", "fit": 4, "calm": true}
+  ]
+}

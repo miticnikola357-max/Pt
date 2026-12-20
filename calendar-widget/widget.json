@@ -1,0 +1,41 @@
+{
+ "skill": "870f07ed.c2b8b8c0",
+ "harness": "1.1",
+ "name": "Today's Events",
+ "prompt": "I wanna see my calendar events for that day (from Google Calendar)",
+ "look": {
+  "level": 3,
+  "style": "Day line",
+  "idea": "What is on my calendar today, and what is next",
+  "hero": "The next event on a yellow card, the rest on a line of dots",
+  "archetype": "color-coded list",
+  "palette": "deep green, white ink, yellow accent",
+  "type": "rounded, card title 20, rows 15 over 15"
+ },
+ "hosts": [
+  "www.google.com"
+ ],
+ "location": false,
+ "settings": [],
+ "connector": {
+  "name": "Google Calendar",
+  "tools": [
+   "list_events"
+  ],
+  "reads": [
+   "list_events"
+  ]
+ },
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 30
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 10
+  }
+ ]
+}
