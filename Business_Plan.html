@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Business plan</title>
+<meta name="claude:search" content="A clean white planning app for a month of paid sessions. Each client is listed with a price per session and a plus and minus stepper for the number of sessions, and the month's total sessions and income update at the top as you tap. Works like a session budget, income planner or revenue forecast, with arrows to plan the following months.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fff;--ink:#0b0d12;--mute:#596071;--line:#e5e8f0;--zone:#eef2ff;--blue:#1240e0;--red:#c62828}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+html{scroll-padding-top:210px}
+body{font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+.top{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px 14px}
+.wrap{max-width:640px;margin:0 auto}
+.bar{display:flex;align-items:center;gap:8px}
+h1{flex:1;margin:0;text-align:center;font:600 20px/1.2 "Space Grotesk",Inter,sans-serif}
+.nav{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:24px;line-height:1}
+.nav:disabled{opacity:.3;cursor:default}
+.label{margin:8px 0 0;color:var(--mute);font-size:14px}
+.total{margin:0;color:var(--blue);font:700 clamp(38px,10vw,52px)/1.05 "Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.sub{margin:6px 0 0;font-weight:500}
+.ref{margin:2px 0 0;color:var(--mute);font-size:14px}
+main{padding:0 16px 48px}
+.status{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:var(--zone);font-size:14px}
+.list{list-style:none;margin:0;padding:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who step" "who sum";column-gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.who{grid-area:who;display:flex;flex-direction:column;justify-content:center;min-height:56px;padding:4px 0;border:0;border-radius:8px;background:none;text-align:left}
+.name{overflow:hidden;font-weight:600;font-size:17px;white-space:nowrap;text-overflow:ellipsis}
+.meta{color:var(--mute);font-size:14px}
+.zero .name{color:var(--mute)}
+.step{grid-area:step;display:flex;align-items:center;gap:6px}
+.step button{display:grid;place-items:center;width:44px;height:44px;border:1.5px solid var(--blue);border-radius:50%;background:var(--bg);color:var(--blue);font-size:26px;line-height:1}
+.step .plus{background:var(--blue);color:#fff}
+.step button:disabled{opacity:.3;cursor:default}
+.n{width:54px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);text-align:center;font:600 20px "Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.sum{grid-area:sum;justify-self:end;margin-top:2px;color:var(--mute);font:500 14px "Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.row:not(.zero) .sum{color:var(--ink)}
+.empty{margin:28px 0 8px;text-align:center}
+.empty b{display:block;font:600 22px/1.2 "Space Grotesk",Inter,sans-serif}
+.empty p{margin:6px 0 0;color:var(--mute)}
+.add{width:100%;min-height:52px;margin-top:16px;border:1.5px dashed var(--blue);border-radius:14px;background:var(--bg);color:var(--blue);font-weight:600}
+.foot{margin:18px 0 0;color:var(--mute);font-size:13px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+dialog{width:min(420px,calc(100% - 32px));padding:20px;border:0;border-radius:18px;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(11,13,18,.25)}
+dialog::backdrop{background:rgba(11,13,18,.4)}
+h2{margin:0 0 14px;font:600 22px/1.2 "Space Grotesk",Inter,sans-serif}
+form label{display:block;margin:12px 0 4px;font-size:14px;font-weight:500}
+form input{width:100%;height:48px;padding:0 12px;border:1px solid #cdd2de;border-radius:10px;background:var(--bg);font-size:16px}
+.err{margin:10px 0 0;color:var(--red);font-size:14px}
+.actions{display:flex;gap:10px;margin-top:18px}
+.actions button{flex:1;min-height:48px;border-radius:12px;font-weight:600}
+.ghost{border:1px solid var(--line);background:var(--bg)}
+.primary{border:0;background:var(--blue);color:#fff}
+.danger{width:100%;min-height:44px;margin-top:12px;border:0;background:none;color:var(--red);font-weight:600}
+.toast{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:5;display:flex;align-items:center;gap:14px;max-width:calc(100% - 32px);padding:8px 8px 8px 16px;border-radius:12px;background:var(--ink);color:#fff;transform:translateX(-50%)}
+.toast button{min-height:40px;padding:0 12px;border:0;border-radius:8px;background:#2a3fbf;color:#fff;font-weight:600}
+[hidden]{display:none!important}
+@media(min-width:700px){.top{padding-top:16px}.who{min-height:52px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <button id="prev" class="nav" type="button" aria-label="Previous month">‹</button>
+      <h1 id="month">January 2027</h1>
+      <button id="next" class="nav" type="button" aria-label="Next month">›</button>
+    </div>
+    <p class="label">You can earn</p>
+    <p id="total" class="total" aria-live="polite">AED 0</p>
+    <p id="sub" class="sub">0 sessions</p>
+    <p id="ref" class="ref" hidden></p>
+  </div>
+</header>
+<main class="wrap">
+  <p id="status" class="status">Loading your plan…</p>
+  <ul id="list" class="list"></ul>
+  <div id="empty" class="empty" hidden><b>No clients yet</b><p>Add a client with their price per session, then set how many sessions you plan this month.</p></div>
+  <button id="add" class="add" type="button">+ Add client</button>
+  <p class="foot">Tap + or − to change sessions, or tap the number to type it. Tap a name to change the price.</p>
+  <p id="note" class="foot" hidden></p>
+</main>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <form id="form" novalidate>
+    <h2 id="sheetTitle">Edit client</h2>
+    <label for="fName">Name</label>
+    <input id="fName" autocomplete="off" maxlength="40" enterkeyhint="next">
+    <label for="fPrice">Price per session (AED)</label>
+    <input id="fPrice" inputmode="decimal" autocomplete="off" enterkeyhint="next">
+    <div id="countWrap">
+      <label for="fCount" id="fCountLabel">Sessions this month</label>
+      <input id="fCount" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done">
+    </div>
+    <p id="fErr" class="err" hidden></p>
+    <div class="actions">
+      <button id="cancel" class="ghost" type="button">Cancel</button>
+      <button id="save" class="primary" type="submit">Save</button>
+    </div>
+    <button id="remove" class="danger" type="button">Remove from plan</button>
+  </form>
+</dialog>
+<div id="toast" class="toast" role="status" hidden><span id="toastText"></span><button id="undo" type="button">Undo</button></div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const MIN = '2027-01';
+const fmt0 = new Intl.NumberFormat('en-US', {maximumFractionDigits: 0});
+const fmt2 = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
+const aed = x => 'AED ' + fmt0.format(Math.round(x));
+const aedPrice = x => 'AED ' + fmt2.format(x);
+const key = (y, m) => y + '-' + String(m).padStart(2, '0');
+const shift = (k, d) => { let [y, m] = k.split('-').map(Number); m += d; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return key(y, m); };
+const monthName = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleString('en-US', {month: 'long', year: 'numeric'}); };
+const isMonth = k => typeof k === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(k);
+const now = new Date();
+const thisMonth = key(now.getFullYear(), now.getMonth() + 1);
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const price = c => { const x = Number(c && c.price); return Number.isFinite(x) && x >= 0 ? x : 0; };
+const whole = v => { const x = Math.round(Number(v)); return Number.isFinite(x) && x > 0 ? Math.min(x, 999) : 0; };
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
+let db = null;
+let month = thisMonth > MIN ? thisMonth : MIN;
+let clients = new Map();
+let ref = null;
+let loaded = false, confirmed = false, failedLoad = false;
+let pendingSheet = null;
+const pend = new Map(), inflight = new Map(), timers = new Map(), busy = new Set();
+const rows = new Map();
+const list = $('list');
+
+function planOf(id) {
+  const c = clients.get(id);
+  const saved = c && c.plan && typeof c.plan === 'object' ? c.plan : {};
+  return Object.assign({}, saved, inflight.get(id) || {}, pend.get(id) || {});
+}
+function count(id, m = month) {
+  const p = planOf(id);
+  if (has(p, m)) return whole(p[m]);
+  let best = null;
+  for (const k of Object.keys(p)) if (isMonth(k) && k < m && (best === null || k > best)) best = k;
+  return best === null ? 0 : whole(p[best]);
+}
+function sortedIds() {
+  return [...clients.keys()].sort((a, b) => String(clients.get(a).name || '').localeCompare(String(clients.get(b).name || ''), undefined, {sensitivity: 'base'}) || (a < b ? -1 : 1));
+}
+
+function makeRow(id) {
+  const li = document.createElement('li');
+  li.className = 'row';
+  const who = document.createElement('button');
+  who.type = 'button'; who.className = 'who';
+  const name = document.createElement('span'); name.className = 'name';
+  const meta = document.createElement('span'); meta.className = 'meta';
+  who.append(name, meta);
+  const step = document.createElement('div'); step.className = 'step';
+  const minus = document.createElement('button'); minus.type = 'button'; minus.className = 'minus'; minus.textContent = '−';
+  const n = document.createElement('input');
+  n.className = 'n'; n.id = 'n-' + id; n.inputMode = 'numeric'; n.pattern = '[0-9]*'; n.autocomplete = 'off'; n.enterKeyHint = 'done';
+  const plus = document.createElement('button'); plus.type = 'button'; plus.className = 'plus'; plus.textContent = '+';
+  step.append(minus, n, plus);
+  const sum = document.createElement('span'); sum.className = 'sum';
+  li.append(who, step, sum);
+  who.addEventListener('click', () => openSheet('edit', id));
+  minus.addEventListener('click', () => setCount(id, count(id) - 1));
+  plus.addEventListener('click', () => setCount(id, count(id) + 1));
+  n.addEventListener('focus', () => n.select());
+  n.addEventListener('input', () => {
+    const v = n.value.replace(/\D/g, '').slice(0, 3);
+    if (v !== n.value) n.value = v;
+    setCount(id, v === '' ? 0 : Number(v), true);
+  });
+  n.addEventListener('blur', () => { n.value = String(count(id)); });
+  n.addEventListener('keydown', e => { if (e.key === 'Enter') n.blur(); });
+  const r = {li, who, name, meta, n, minus, plus, sum};
+  rows.set(id, r);
+  return r;
+}
+
+function render() {
+  $('month').textContent = monthName(month);
+  $('prev').disabled = month <= MIN;
+  for (const [id, r] of rows) if (!clients.has(id)) { r.li.remove(); rows.delete(id); }
+  const ids = sortedIds();
+  const focusedRow = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.row') : null;
+  let sessions = 0, income = 0, active = 0;
+  ids.forEach(id => {
+    const c = clients.get(id);
+    const r = rows.get(id) || makeRow(id);
+    const p = price(c), n = count(id), nm = String(c.name || 'Client');
+    sessions += n; income += n * p; if (n > 0) active++;
+    r.name.textContent = nm;
+    const refN = Number(c.ref);
+    r.meta.textContent = aedPrice(p) + ' a session' + (ref && ref.short && c.ref !== undefined && c.ref !== null && Number.isFinite(refN) ? ' · ' + ref.short + ' ' + refN : '');
+    if (document.activeElement !== r.n) r.n.value = String(n);
+    r.sum.textContent = aed(n * p);
+    r.li.classList.toggle('zero', n === 0);
+    r.who.setAttribute('aria-label', 'Edit ' + nm + ', ' + aedPrice(p) + ' a session');
+    r.minus.setAttribute('aria-label', 'One less session for ' + nm);
+    r.plus.setAttribute('aria-label', 'One more session for ' + nm);
+    r.n.setAttribute('aria-label', 'Sessions for ' + nm + ' in ' + monthName(month));
+    r.minus.disabled = n === 0;
+  });
+  const current = [...list.children];
+  const wanted = ids.map(id => rows.get(id).li);
+  if (!focusedRow && (current.length !== wanted.length || wanted.some((li, i) => current[i] !== li))) list.append(...wanted);
+  else wanted.forEach(li => { if (!li.parentNode) list.append(li); });
+  $('total').textContent = aed(income);
+  $('sub').textContent = plural(sessions, 'session') + ' · ' + plural(active, 'client');
+  const refLine = $('ref');
+  if (ref && ref.label && Number.isFinite(Number(ref.sessions)) && Number.isFinite(Number(ref.income))) {
+    refLine.textContent = ref.label + ' actual: ' + plural(Number(ref.sessions), 'session') + ' · ' + aed(Number(ref.income));
+    refLine.hidden = false;
+  } else refLine.hidden = true;
+  const note = $('note');
+  note.textContent = ref && typeof ref.note === 'string' ? ref.note : '';
+  note.hidden = !note.textContent;
+  $('empty').hidden = !(confirmed && clients.size === 0);
+}
+
+function status(text) { const s = $('status'); s.textContent = text || ''; s.hidden = !text; }
+
+function setCount(id, v, typing) {
+  if (!clients.has(id)) return;
+  const n = whole(v);
+  const o = pend.get(id) || {};
+  o[month] = n;
+  pend.set(id, o);
+  clearTimeout(timers.get(id));
+  timers.set(id, setTimeout(() => flush(id), typing ? 700 : 400));
+  render();
+}
+async function flush(id) {
+  if (!db || busy.has(id) || !pend.has(id)) return;
+  const o = pend.get(id);
+  pend.delete(id);
+  busy.add(id);
+  inflight.set(id, o);
+  try {
+    await db.doc('clients/' + id).update({plan: o});
+  } catch (e) {
+    saveFailed(e);
+  } finally {
+    busy.delete(id);
+    inflight.delete(id);
+    render();
+    if (pend.has(id)) flush(id);
+  }
+}
+function flushAll() { for (const id of [...pend.keys()]) { clearTimeout(timers.get(id)); flush(id); } }
+function saveFailed(e) {
+  const code = e && e.code;
+  if (code === 'quota_exceeded') status('Your plan is full, so that change was not saved. Remove a client you no longer need.');
+  else if (code === 'invalid_argument') status('That change could not be saved here. Open the plan from your own Claude account to edit it.');
+  else status('That change was not saved. Check your connection and try again.');
+}
+
+let lastFocus = null, sheetMode = 'edit', sheetId = null;
+function openSheet(mode, id, values) {
+  sheetMode = mode; sheetId = id || null;
+  const c = id ? clients.get(id) : null;
+  if (mode === 'edit' && !c) return;
+  lastFocus = document.activeElement;
+  $('sheetTitle').textContent = mode === 'add' ? 'Add client' : 'Edit client';
+  $('fName').value = values ? values.name : (c ? String(c.name || '') : '');
+  $('fPrice').value = values ? values.price : (c ? String(price(c)) : '');
+  $('fCountLabel').textContent = 'Sessions in ' + monthName(month);
+  $('fCount').value = values ? values.count : '0';
+  $('countWrap').hidden = mode !== 'add';
+  $('remove').hidden = mode !== 'edit';
+  $('fErr').hidden = true;
+  const d = $('sheet');
+  if (!d.open) d.showModal();
+  setTimeout(() => (mode === 'add' ? $('fName') : $('fPrice')).focus(), 50);
+}
+function closeSheet() {
+  const d = $('sheet');
+  if (d.open) d.close();
+  sheetId = null;
+  if (lastFocus && lastFocus.isConnected) lastFocus.focus();
+}
+function sheetError(t) { const e = $('fErr'); e.textContent = t; e.hidden = false; }
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!db) { sheetError('Your plan cannot be saved here.'); return; }
+  const name = $('fName').value.trim().replace(/\s+/g, ' ');
+  const p = Number($('fPrice').value.replace(/[^\d.]/g, ''));
+  if (!name) { sheetError('Enter a name.'); $('fName').focus(); return; }
+  if (!$('fPrice').value.trim() || !Number.isFinite(p) || p < 0) { sheetError('Enter the price per session in AED.'); $('fPrice').focus(); return; }
+  const cost = Math.round(p * 100) / 100;
+  $('save').disabled = true;
+  try {
+    if (sheetMode === 'add') {
+      const n = whole($('fCount').value.replace(/\D/g, ''));
+      await db.collection('clients').doc().set({name, price: cost, plan: {[month]: n}});
+    } else if (sheetId && clients.has(sheetId)) {
+      await db.doc('clients/' + sheetId).update({name, price: cost});
+    }
+    closeSheet();
+  } catch (err) {
+    sheetError(err && err.code === 'quota_exceeded' ? 'Your plan is full. Remove a client first.' : 'That was not saved. Try again.');
+  } finally {
+    $('save').disabled = false;
+  }
+});
+$('cancel').addEventListener('click', closeSheet);
+$('sheet').addEventListener('cancel', e => { e.preventDefault(); closeSheet(); });
+$('sheet').addEventListener('click', e => {
+  if (e.target !== $('sheet')) return;
+  const b = $('sheet').getBoundingClientRect();
+  if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) closeSheet();
+});
+
+let toastTimer = null, undoFn = null;
+function toast(text, undo) {
+  $('toastText').textContent = text;
+  undoFn = undo;
+  $('undo').hidden = !undo;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; undoFn = null; }, 8000);
+}
+$('undo').addEventListener('click', async () => {
+  const f = undoFn; undoFn = null; $('toast').hidden = true;
+  if (f) { try { await f(); } catch (e) { saveFailed(e); } }
+});
+$('remove').addEventListener('click', async () => {
+  const id = sheetId, c = id && clients.get(id);
+  if (!c || !db) return;
+  const copy = JSON.parse(JSON.stringify(c));
+  const extra = planOf(id);
+  copy.plan = Object.assign({}, copy.plan || {}, extra);
+  clearTimeout(timers.get(id)); pend.delete(id);
+  try {
+    await db.doc('clients/' + id).delete();
+    closeSheet();
+    toast('Removed ' + String(copy.name || 'client'), () => db.doc('clients/' + id).set(copy));
+  } catch (e) { sheetError('That was not removed. Try again.'); }
+});
+
+$('add').addEventListener('click', () => openSheet('add'));
+function go(d) {
+  const m = shift(month, d);
+  if (m < MIN) return;
+  flushAll();
+  month = m;
+  render();
+}
+$('prev').addEventListener('click', () => go(-1));
+$('next').addEventListener('click', () => go(1));
+addEventListener('pagehide', flushAll);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
+
+addEventListener('claude:export', e => {
+  if (!e.detail || !e.detail.setRows) return;
+  e.detail.setRows('#list', sortedIds().map(id => {
+    const c = clients.get(id), n = count(id), p = price(c);
+    return {Client: String(c.name || ''), 'Price per session': aedPrice(p), ['Sessions in ' + monthName(month)]: String(n), Total: aed(n * p)};
+  }));
+});
+
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({
+  month,
+  sheet: $('sheet').open ? {mode: sheetMode, id: sheetId, name: $('fName').value, price: $('fPrice').value, count: $('fCount').value} : null
+}));
+
+async function connect() {
+  const use = window.claude && window.claude.use;
+  try { db = use ? await use('db') : null; } catch (e) { db = null; }
+  if (!db) { status('Open this plan in Claude while signed in to see and save it.'); return; }
+  const timer = setTimeout(() => {
+    if (!confirmed && !failedLoad) status(loaded ? 'Showing your last saved plan. It may be out of date until the connection is back.' : 'Can’t reach your saved plan yet. It will appear when the connection is back.');
+  }, 10000);
+  db.collection('clients').onSnapshot(snap => {
+    clients = new Map(snap.docs.filter(d => d.exists).map(d => [d.id, d.data()]));
+    loaded = true;
+    if (!snap.metadata.fromCache) { confirmed = true; clearTimeout(timer); status(''); }
+    else if (!confirmed) status('');
+    render();
+    if (pendingSheet && (pendingSheet.mode === 'add' || clients.has(pendingSheet.id))) { const s = pendingSheet; pendingSheet = null; openSheet(s.mode, s.id, s); }
+  }, () => {
+    failedLoad = true; clearTimeout(timer);
+    status('Your plan can’t be loaded right now. Reopen it in a little while.');
+  });
+  db.doc('meta/ref').onSnapshot(s => { ref = s.exists ? s.data() : null; render(); }, () => {});
+}
+
+function start(d) {
+  if (d && isMonth(d.month) && d.month >= MIN) month = d.month;
+  if (d && d.sheet && (d.sheet.mode === 'add' || d.sheet.mode === 'edit')) pendingSheet = d.sheet;
+  render();
+  connect();
+}
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+}
+</script>
+</body>
+</html>
