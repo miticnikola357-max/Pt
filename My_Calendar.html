@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <title>My Calendar</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="claude:search" content="A week-view training calendar and small business tracker for a personal trainer. Book, move and repeat sessions, follow clients and session packages, see paid and unpaid sessions, monthly reports, expenses and income, leads and an earnings forecast. Shows the events of your Google Calendar too. Looks like a classic white and blue calendar with a sidebar of monthly totals. Other names: booking calendar, client session tracker, appointment planner.">
+<meta name="claude:search" content="A week-view training calendar and small business tracker for a personal trainer. Book, move and repeat sessions, follow clients and session packages, see paid and unpaid sessions, monthly reports, expenses and income, leads, and a business plan of the sessions and income expected from each client month by month. Shows the events of your Google Calendar too. Looks like a classic white and blue calendar with a sidebar of monthly totals. Other names: booking calendar, client session tracker, appointment planner.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["notifications"]}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <style>
@@ -1274,114 +1274,78 @@
   .client-rate-hint.warn { background: #fef7e0; color: #b06000; }
   .client-rate-hint.pkg  { background: #e8f0fe; color: #1967d2; }
 
-  /* ===================== Prediction calculator ===================== */
-  .prediction-modal { width: 860px; max-width: 96vw; }
-  .pred-note {
-    padding: 8px 24px; background: #f3e8fd; color: #6a1b9a;
-    font-size: 11px; border-bottom: 1px solid #e8eaed;
+  /* ===================== Business plan ===================== */
+  /* The sessions you plan with each client, month by month, and what they bring in */
+  .plan-modal { width: 620px; max-width: 96vw; display: flex; flex-direction: column; overflow: hidden; }
+  .plan-modal > .modal-header { flex: none; } /* only the list scrolls */
+  .plan-top { flex: none; padding: 12px 24px 16px; border-bottom: 1px solid #e8eaed; text-align: center; }
+  .plan-month { display: flex; align-items: center; justify-content: center; gap: 12px; }
+  .plan-month-name { min-width: 160px; font-size: 17px; font-weight: 500; color: #202124; }
+  .plan-nav {
+    width: 40px; height: 40px; padding: 0; border: 1px solid #dadce0; border-radius: 50%;
+    background: #fff; color: #3c4043; font-size: 22px; line-height: 1; cursor: pointer;
   }
-  .pred-controls {
-    display: flex; gap: 14px; align-items: flex-end;
-    padding: 12px 24px; border-bottom: 1px solid #e8eaed; flex-wrap: wrap;
+  .plan-nav:hover { background: #f1f3f4; }
+  .plan-nav:disabled { opacity: .35; cursor: default; background: #fff; }
+  .plan-label { margin-top: 10px; font-size: 13px; color: #5f6368; }
+  .plan-total { font-size: 40px; line-height: 1.1; font-weight: 500; color: #1a73e8; font-variant-numeric: tabular-nums; }
+  .plan-sub { margin-top: 4px; font-size: 14px; font-weight: 500; color: #3c4043; }
+  .plan-ref { margin-top: 2px; font-size: 13px; color: #5f6368; }
+  .plan-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 24px 20px; }
+  .plan-rows { list-style: none; margin: 0; padding: 0; }
+  .plan-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto 100px;
+    align-items: center; gap: 12px; padding: 6px 0; border-bottom: 1px solid #f1f3f4;
   }
-  .pred-ctl { display: flex; flex-direction: column; gap: 4px; }
-  .pred-ctl span {
-    font-size: 10px; text-transform: uppercase; letter-spacing: .5px;
-    color: #5f6368; font-weight: 600;
+  .plan-who {
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    min-height: 48px; padding: 4px 8px; margin-left: -8px; border: none; border-radius: 6px;
+    background: none; color: #202124; font: inherit; text-align: left; cursor: pointer;
   }
-  .pred-ctl select, .pred-ctl input {
-    padding: 6px 8px; border: 1px solid #dadce0; border-radius: 4px;
-    font-size: 13px; color: #3c4043; background: #fff;
+  .plan-who:hover { background: #f1f3f4; }
+  .plan-name { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 500; }
+  .plan-meta { font-size: 12px; color: #5f6368; }
+  .plan-row.zero .plan-name { color: #5f6368; }
+  .plan-step { display: flex; align-items: center; gap: 6px; }
+  .plan-step button {
+    display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+    border: 1px solid #1a73e8; border-radius: 50%; background: #fff; color: #1a73e8;
+    font-size: 22px; line-height: 1; cursor: pointer;
   }
-  .pred-ctl input { width: 90px; }
-  .pred-clear {
-    margin-left: auto; background: #fff; border: 1px solid #f6c7c2;
-    color: #c5221f; border-radius: 4px; padding: 6px 12px;
-    font-size: 12px; cursor: pointer;
+  .plan-step button.plus { background: #1a73e8; color: #fff; }
+  .plan-step button:disabled { opacity: .3; cursor: default; }
+  .plan-n {
+    width: 52px; height: 36px; border: 1px solid #dadce0; border-radius: 6px; background: #fff;
+    text-align: center; font-size: 17px; font-weight: 500; color: #202124; font-variant-numeric: tabular-nums;
   }
-  .pred-clear:hover { background: #fce8e6; }
-  .pred-summary {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
-    padding: 14px 24px; border-bottom: 1px solid #e8eaed;
+  .plan-n:focus { outline: none; border-color: #1a73e8; box-shadow: 0 0 0 1px #1a73e8; }
+  .plan-sum { text-align: right; font-size: 14px; font-weight: 500; color: #202124; font-variant-numeric: tabular-nums; }
+  .plan-row.zero .plan-sum { color: #80868b; }
+  .plan-empty { padding: 28px 8px 4px; text-align: center; color: #5f6368; font-size: 14px; line-height: 1.5; }
+  .plan-empty b { display: block; margin-bottom: 4px; font-size: 17px; font-weight: 500; color: #202124; }
+  .plan-foot { margin-top: 14px; font-size: 12px; line-height: 1.5; color: #80868b; }
+  .plan-who:focus-visible, .plan-step button:focus-visible, .plan-nav:focus-visible, .plan-remove:focus-visible, .plan-toast button:focus-visible { outline: 2px solid #1a73e8; outline-offset: 2px; }
+  /* Add a client to the plan, or change one */
+  .plan-edit-modal { width: 420px; }
+  .plan-field { display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 500; color: #3c4043; }
+  .plan-field:first-child { margin-top: 0; }
+  .plan-input { width: 100%; height: 44px; padding: 0 12px; border: 1px solid #dadce0; border-radius: 6px; background: #fff; font: inherit; font-size: 15px; color: #202124; }
+  .plan-input:focus { outline: none; border-color: #1a73e8; box-shadow: 0 0 0 1px #1a73e8; }
+  .plan-err { margin-top: 10px; font-size: 13px; color: #c5221f; }
+  .plan-remove {
+    display: block; width: 100%; min-height: 44px; margin-top: 18px; border: 1px solid #f6c7c2; border-radius: 6px;
+    background: #fff; color: #c5221f; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
   }
-  .pred-stat { padding: 12px; border-radius: 8px; background: #f8f9fa; }
-  .pred-stat .ps-label {
-    font-size: 10px; text-transform: uppercase; letter-spacing: .5px;
-    color: #5f6368; font-weight: 600; margin-bottom: 4px;
+  .plan-remove:hover { background: #fce8e6; }
+  .plan-remove[hidden] { display: none; }
+  .plan-toast {
+    position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    z-index: 1000; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px);
+    padding: 6px 6px 6px 16px; border-radius: 8px; background: #202124; color: #fff;
+    font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,.3);
   }
-  .pred-stat .ps-value { font-size: 20px; font-weight: 500; color: #202124; line-height: 1.1; }
-  .pred-stat .ps-sub { font-size: 10px; color: #80868b; margin-top: 3px; }
-  .pred-stat.sessions { background: #e8f0fe; }
-  .pred-stat.sessions .ps-label, .pred-stat.sessions .ps-value { color: #1967d2; }
-  .pred-stat.money { background: #e6f4ea; }
-  .pred-stat.money .ps-label, .pred-stat.money .ps-value { color: #137333; }
-  .pred-stat.monthly { background: #fff3e0; }
-  .pred-stat.monthly .ps-label, .pred-stat.monthly .ps-value { color: #e65100; }
-  .pred-stat.avg { background: #f3e8fd; }
-  .pred-stat.avg .ps-label, .pred-stat.avg .ps-value { color: #6a1b9a; }
-  .pred-body { padding: 8px 24px 20px 24px; max-height: 46vh; overflow-y: auto; }
-  .pred-row {
-    display: grid;
-    grid-template-columns: 1.5fr 90px 100px 90px 110px 28px;
-    gap: 8px; align-items: center;
-    padding: 7px 4px; border-bottom: 1px solid #f1f3f4;
-  }
-  .pred-row.header {
-    font-size: 10px; font-weight: 600; color: #5f6368;
-    text-transform: uppercase; letter-spacing: .5px;
-    border-bottom: 1px solid #dadce0; position: sticky; top: 0;
-    background: #fff; z-index: 1; padding-bottom: 8px;
-  }
-  .pred-row input[type="text"] {
-    width: 100%; padding: 6px 8px; border: 1px solid transparent;
-    border-radius: 4px; font-size: 13px; color: #3c4043; background: transparent;
-  }
-  .pred-row input[type="text"]:hover { border-color: #dadce0; }
-  .pred-row input[type="text"]:focus { border-color: #1a73e8; background: #fff; outline: none; }
-  .pred-row input[type="number"] {
-    width: 100%; padding: 6px 8px; border: 1px solid #dadce0;
-    border-radius: 4px; font-size: 13px; color: #3c4043; text-align: right;
-  }
-  .pred-row input[type="number"]:focus { border-color: #1a73e8; outline: none; }
-  .pred-out {
-    text-align: right; font-size: 13px; font-variant-numeric: tabular-nums;
-    color: #3c4043; font-weight: 500;
-  }
-  .pred-out.money { color: #137333; }
-  .pred-del {
-    background: none; border: none; color: #c5221f; cursor: pointer;
-    font-size: 15px; line-height: 1; padding: 4px; border-radius: 4px;
-  }
-  .pred-del:hover { background: #fce8e6; }
-  .pred-row.total {
-    border-top: 2px solid #3c4043; border-bottom: none;
-    font-weight: 600; margin-top: 6px; padding-top: 12px; font-size: 14px;
-  }
-  .pred-empty { padding: 30px; text-align: center; color: #80868b; font-size: 14px; line-height: 1.6; }
-  .pred-hist {
-    font-size: 10px; color: #80868b; padding-left: 9px; margin-top: 1px;
-  }
-  .pred-norate {
-    display: block; font-size: 9px; color: #c5221f;
-    text-align: right; margin-top: 1px; font-weight: 600;
-  }
-  @media (max-width: 760px), (max-width: 950px) and (max-height: 500px) and (pointer: coarse) {
-    .pred-summary { grid-template-columns: repeat(2, 1fr); padding: 12px; }
-    .pred-controls, .pred-body { padding-left: 12px; padding-right: 12px; }
-    .pred-row {
-      grid-template-columns: 1fr 64px 74px 28px;
-      grid-template-areas: "name wk rate del" "out out out out";
-      row-gap: 4px;
-    }
-    .pred-row .c-name { grid-area: name; }
-    .pred-row .c-wk   { grid-area: wk; }
-    .pred-row .c-rate { grid-area: rate; }
-    .pred-row .c-del  { grid-area: del; }
-    .pred-row .c-sess, .pred-row .c-money {
-      grid-area: out; display: inline-block; margin-right: 12px; text-align: left;
-    }
-    .pred-row.header { display: none; }
-  }
+  .plan-toast[hidden] { display: none; }
+  .plan-toast button { min-height: 40px; padding: 0 14px; border: none; border-radius: 6px; background: none; color: #8ab4f8; font: inherit; font-weight: 600; cursor: pointer; }
 
   /* ===================== Clients directory ===================== */
   .clients-dir-modal { width: 760px; max-width: 96vw; }
@@ -1957,7 +1921,7 @@
     .modal .btn, .modal .cd-btn, .modal .btn-restore, .modal .btn-purge, .modal .btn-status, .modal .btn-edit-client, .modal .btn-make-client,
     .modal .pot-filter-btn, .modal .report-sort-dir, .modal .fin-tab, .modal .cd-tab, .modal .btn-pay { min-height: 44px; font-size: 15px; }
     .modal .btn-purge { min-width: 44px; }
-    .cd-link-btn, .pred-clear { min-height: 44px; font-size: 14px !important; padding: 0 12px !important; }
+    .cd-link-btn { min-height: 44px; font-size: 14px !important; padding: 0 12px !important; }
     .modal-body button:not(.session-actions button):not(.package-delete) { min-height: 44px; }
     .package-delete { width: 44px; height: 44px; }
     .month-btn, .fin-year-btn, #finYearPrev, #finYearNext, #cdDetailYearPrev, #cdDetailYearNext { width: 44px !important; height: 44px !important; font-size: 24px !important; }
@@ -1986,25 +1950,27 @@
     .fin-month-row:not(.header) { grid-template-columns: 1fr; gap: 4px; padding: 12px; font-size: 15px; }
     .fin-month-row .fin-m-name { font-size: 16px; font-weight: 600; }
 
-    /* Prediction calculator */
-    .pred-row { grid-template-columns: 1fr 1fr 44px; grid-template-areas: "name name del" "wk rate rate" "sess money money"; gap: 8px; padding: 14px 0; }
-    .pred-row .c-sess { grid-area: sess; display: block; margin: 0; }
-    .pred-row .c-money { grid-area: money; display: block; margin: 0; text-align: right; }
-    .pred-row .c-sess::after { content: ' sessions'; }
-    .pred-row .c-wk::before { content: 'Sessions a month'; }
-    .pred-row .c-rate::before { content: 'AED each'; }
-    .pred-row .c-wk::before, .pred-row .c-rate::before { display: block; font-size: 13px; color: #5f6368; margin-bottom: 4px; }
-    .pred-row input { width: 100% !important; }
-    .pred-del { width: 44px; height: 44px; font-size: 22px; }
-    .pred-row.total { grid-template-columns: 1fr auto auto; grid-template-areas: none; }
-    .pred-row.total > div:empty { display: none; }
+    /* Business plan */
+    .plan-top { padding: 8px 16px 14px; }
+    .plan-month-name { flex: 1; min-width: 0; font-size: 18px; }
+    .plan-nav { width: 44px; height: 44px; font-size: 26px; }
+    .plan-total { font-size: 38px; }
+    .plan-scroll { padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
+    .plan-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who step" "who sum"; gap: 2px 10px; padding: 10px 0; }
+    .plan-who { grid-area: who; min-height: 56px; }
+    .plan-step { grid-area: step; }
+    .plan-sum { grid-area: sum; }
+    .plan-name { font-size: 17px; }
+    .plan-meta, .plan-foot { font-size: 13px; }
+    .modal .plan-step button { width: 44px; height: 44px; font-size: 26px; }
+    .modal .plan-step input.plan-n { width: 54px; height: 44px; font-size: 20px !important; }
+    .plan-input { height: 48px; }
 
     .alert-stack { top: calc(104px + env(safe-area-inset-top)); }
     #shortcutToast { bottom: calc(24px + env(safe-area-inset-bottom)) !important; width: max-content; font-size: 15px !important; }
   }
   @media (max-width: 480px) {
     .topbar .zoom .zoom-step { display: none; }
-    .pred-controls { flex-wrap: wrap; }
   }
   @media (max-width: 345px) {
     .topbar .nav-btn { display: none; } /* swipe instead */
@@ -2038,9 +2004,9 @@
       <span class="topmenu-icon">&#128181;</span>
       <span>Financials</span>
     </div>
-    <div class="topmenu-item" onclick="topMenuPick('prediction')">
+    <div class="topmenu-item" onclick="topMenuPick('plan')">
       <span class="topmenu-icon">&#128200;</span>
-      <span>Prediction calculator</span>
+      <span>Business plan</span>
     </div>
     <div class="topmenu-item" onclick="topMenuPick('potentials')">
       <span class="topmenu-icon">&#128184;</span>
@@ -2385,48 +2351,67 @@
   </div>
 </div>
 
-<!-- Prediction calculator: standalone projection sandbox, no calendar data -->
-<div class="modal-overlay" id="predictionModal">
-  <div class="modal prediction-modal">
+<!-- Business plan: the sessions you plan with each client, month by month -->
+<div class="modal-overlay" id="planModal">
+  <div class="modal plan-modal" role="dialog" aria-modal="true" aria-labelledby="planTitle">
     <div class="modal-header">
-      <span class="modal-title-text">Prediction calculator</span>
+      <span class="modal-title-text" id="planTitle">Business plan</span>
       <div class="modal-header-actions">
-        <button class="btn btn-primary" style="padding:6px 12px; font-size:13px; margin-right:6px;" onclick="predLoadFromCalendar()" title="Scan the calendar for everyone you train and use their real averages">
-          &#8681; Load from calendar
+        <button class="btn btn-primary" id="planAdd" style="padding:6px 12px; font-size:13px; margin-right:6px;" onclick="openPlanEdit()" title="Add a client to the plan">
+          + Add client
         </button>
-        <button class="btn btn-secondary" style="padding:6px 12px; font-size:13px; margin-right:6px;" onclick="predAddRow()" title="Add a blank row">
-          + Row
-        </button>
-        <button class="btn btn-secondary" style="padding:6px 12px; font-size:13px; margin-right:6px;" onclick="predExportCsv()" title="Export projection as CSV">
-          &#8595; CSV
-        </button>
-        <button class="modal-close" onclick="closePrediction()">&times;</button>
+        <button class="modal-close" onclick="closePlan()" aria-label="Close">&times;</button>
       </div>
     </div>
-    <div class="pred-note">
-      Sandbox only — loading copies numbers in once, then nothing here touches your calendar, earnings or reports.
+    <div class="plan-top">
+      <div class="plan-month">
+        <button class="plan-nav" id="planPrev" onclick="planNav(-1)" aria-label="Previous month">&lsaquo;</button>
+        <span class="plan-month-name" id="planMonth">January 2027</span>
+        <button class="plan-nav" id="planNext" onclick="planNav(1)" aria-label="Next month">&rsaquo;</button>
+      </div>
+      <div class="plan-label">You can earn</div>
+      <div class="plan-total" id="planTotal" aria-live="polite">AED 0</div>
+      <div class="plan-sub" id="planSub">0 sessions &middot; 0 clients</div>
+      <div class="plan-ref" id="planRef" hidden></div>
     </div>
-    <div class="pred-controls">
-      <label class="pred-ctl">
-        <span>Project over</span>
-        <select id="predPeriod" onchange="predSetPeriod()">
-          <option value="1">1 month</option>
-          <option value="3">3 months</option>
-          <option value="6">6 months</option>
-          <option value="12" selected>12 months</option>
-          <option value="24">24 months</option>
-        </select>
-      </label>
-      <label class="pred-ctl">
-        <span>Months off</span>
-        <input type="number" id="predMonthsOff" min="0" max="24" step="0.5" value="0" oninput="predSetMonthsOff()" title="Holidays, travel, gym closures — subtracted from the projection">
-      </label>
-      <button class="pred-clear" onclick="predClearAll()" title="Remove every row">Clear all</button>
+    <div class="plan-scroll">
+      <ul class="plan-rows" id="planRows"></ul>
+      <div class="plan-empty" id="planEmpty" hidden><b>No clients in the plan yet</b>Tap + Add client, give their price per session, then set the sessions you plan for the month.</div>
+      <p class="plan-foot">Tap + or &minus; to change sessions, or tap the number to type it. Tap a name to change the price. The plan is separate from your calendar: it never changes sessions, earnings or reports.</p>
+      <p class="plan-foot" id="planNote" hidden></p>
     </div>
-    <div class="pred-summary" id="predSummary"></div>
-    <div class="pred-body" id="predBody"></div>
   </div>
 </div>
+
+<!-- Business plan: add a client, or change one -->
+<div class="modal-overlay" id="planEditModal">
+  <div class="modal plan-edit-modal" role="dialog" aria-modal="true" aria-labelledby="planEditTitle">
+    <div class="modal-header">
+      <span class="modal-title-text" id="planEditTitle">Add client</span>
+      <div class="modal-header-actions">
+        <button class="modal-close" onclick="closePlanEdit()" aria-label="Close">&times;</button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <label class="plan-field" for="planName">Name</label>
+      <input class="plan-input" id="planName" list="planNames" autocomplete="off" maxlength="40" enterkeyhint="next" oninput="planNameTyped()" onkeydown="planEditKey(event)">
+      <datalist id="planNames"></datalist>
+      <label class="plan-field" for="planPrice">Price per session (AED)</label>
+      <input class="plan-input" id="planPrice" inputmode="decimal" autocomplete="off" enterkeyhint="next" oninput="planPriceAuto = false" onkeydown="planEditKey(event)">
+      <div id="planCountWrap">
+        <label class="plan-field" for="planCount" id="planCountLabel">Sessions this month</label>
+        <input class="plan-input" id="planCount" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" onkeydown="planEditKey(event)">
+      </div>
+      <div class="plan-err" id="planErr" role="alert" hidden></div>
+      <button class="plan-remove" id="planRemove" onclick="removePlanRow()">Remove from plan</button>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closePlanEdit()">Cancel</button>
+      <button class="btn btn-primary" id="planSave" onclick="savePlanEdit()">Save</button>
+    </div>
+  </div>
+</div>
+<div class="plan-toast" id="planToast" role="status" hidden><span id="planToastText"></span><button id="planUndo" onclick="planUndo()">Undo</button></div>
 
 <!-- Clients directory: active / inactive roster with per-client history -->
 <div class="modal-overlay" id="clientsDirModal">
@@ -3294,39 +3279,25 @@
   // Net income   = gross income − expenses
   // =========================================================================
   // =========================================================================
-  // PREDICTION CALCULATOR — a standalone "what if" sandbox.
-  // -------------------------------------------------------
-  // Completely independent of the calendar. Nothing here reads events, and
-  // nothing here writes to earnings, reports or financials. It borrows client
-  // NAMES and RATES as convenient starting values, then everything is yours
-  // to edit. Stored under its own key so it can never affect real numbers.
+  // BUSINESS PLAN — the sessions you plan with each client, month by month.
+  // -------------------------------------------------------------------------
+  // A list of its own, apart from the calendar: nothing here reads or changes
+  // sessions, earnings or reports. Each row is a client with a price per
+  // session and the sessions planned for each month. A month without a number
+  // of its own carries on from the latest month before it.
+  //   lists/plan     { id, name, price, ref, plan: { 'YYYY-MM': sessions } }
+  //   lists/planRef  { id: 'ref', label, short, sessions, income, note }
+  // `ref` is the client's sessions in the real month that planRef describes.
   // =========================================================================
-  let predictionRows = [];
-  let predictionSettings = { months: 12, monthsOff: 0 };
-  // Migrate any old per-week rows to per-month (1 week ≈ 4.345 weeks/month)
-  function migratePrediction() {
-    let changed = false;
-    predictionRows.forEach(r => {
-      if (r.perMonth === undefined && r.perWeek !== undefined) {
-        r.perMonth = Math.round((Number(r.perWeek) || 0) * 4.345 * 10) / 10;
-        delete r.perWeek;
-        changed = true;
-      }
-    });
-    if (predictionSettings.weeks !== undefined && predictionSettings.months === undefined) {
-      predictionSettings.months = Math.max(1, Math.round(predictionSettings.weeks / 4.345));
-      predictionSettings.monthsOff = 0;
-      delete predictionSettings.weeks;
-      delete predictionSettings.label;
-      changed = true;
-    }
-    if (changed) savePrediction();
-  }
+  const PLAN_FIRST = '2027-01';
+  let planRows = [];
+  let planRef = null;
+  let planMonth = null;       // the month on screen, 'YYYY-MM'
+  let planEditId = null;      // the row being changed, or null when adding one
+  let planPriceAuto = false;  // the price box holds a price found for you, not one you typed
+  function savePlan() { queueSave(); }
   // Bring data from older versions up to date (after loading or importing)
-  function migrateAll() { migrateClients(); backfillPaid(); migratePrediction(); }
-  function savePrediction() {
-    queueSave();
-  }
+  function migrateAll() { migrateClients(); backfillPaid(); }
 
   const FINANCIALS_START = '2026-08-01';
   let expenses = [];
@@ -4035,270 +4006,265 @@
   }
 
   // =========================================================================
-  // Prediction calculator — standalone projections.
-  // Reads NOTHING from events. Client names/rates are only used as starting
-  // values when you press "Load clients"; after that every number is yours.
+  // Business plan: the window, its rows and the client editor
   // =========================================================================
-  function openPrediction() {
+  const planWhole = v => { const x = Math.round(Number(v)); return Number.isFinite(x) && x > 0 ? Math.min(x, 999) : 0; };
+  const planPrice = r => { const x = Number(r && r.price); return Number.isFinite(x) && x >= 0 ? x : 0; };
+  const planAed = x => 'AED ' + Math.round(x).toLocaleString('en-US');
+  const planAedPrice = x => 'AED ' + x.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const planPlural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  const planHas = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  function planShift(k, step) {
+    let [y, m] = k.split('-').map(Number);
+    m += step;
+    while (m > 12) { m -= 12; y++; }
+    while (m < 1) { m += 12; y--; }
+    return y + '-' + String(m).padStart(2, '0');
+  }
+  function planMonthName(k) {
+    const [y, m] = k.split('-').map(Number);
+    return new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+  }
+  // A row's sessions in a month: its own number, or the latest month before it
+  function planCount(r, m = planMonth) {
+    const p = r && r.plan && typeof r.plan === 'object' ? r.plan : {};
+    if (planHas(p, m)) return planWhole(p[m]);
+    let best = null;
+    Object.keys(p).forEach(k => {
+      if (/^\d{4}-(0[1-9]|1[0-2])$/.test(k) && k < m && (best === null || k > best)) best = k;
+    });
+    return best === null ? 0 : planWhole(p[best]);
+  }
+
+  function openPlan() {
     closeSidebar();
-    document.getElementById('predPeriod').value = String(predictionSettings.months || 12);
-    document.getElementById('predMonthsOff').value = predictionSettings.monthsOff || 0;
-    predRender();
-    document.getElementById('predictionModal').classList.add('show');
+    const d = new Date();
+    const here = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    const start = here > PLAN_FIRST ? here : PLAN_FIRST;
+    if (!planMonth || planMonth < start) planMonth = start;
+    renderPlan();
+    document.getElementById('planModal').classList.add('show');
   }
-  function closePrediction() {
-    document.getElementById('predictionModal').classList.remove('show');
+  function closePlan() {
+    const el = document.activeElement;
+    if (el && document.getElementById('planModal').contains(el)) el.blur();
+    closePlanEdit();
+    document.getElementById('planModal').classList.remove('show');
   }
-  function predSetPeriod() {
-    predictionSettings.months = parseInt(document.getElementById('predPeriod').value) || 12;
-    savePrediction();
-    predRender();
+  function planNav(step) {
+    const m = planShift(planMonth || PLAN_FIRST, step);
+    if (m < PLAN_FIRST) return;
+    planMonth = m;
+    renderPlan();
   }
-  function predSetMonthsOff() {
-    predictionSettings.monthsOff = Math.max(0, parseFloat(document.getElementById('predMonthsOff').value) || 0);
-    savePrediction();
-    predRenderTotals();
-  }
-
-  // -------------------------------------------------------------------------
-  // Scan the calendar for EVERYONE you actually train — registered clients and
-  // people who only exist as event titles — and work out their real average
-  // sessions per month plus a rate. This is a one-time copy: after loading,
-  // the numbers live in the calculator and are yours to edit.
-  // -------------------------------------------------------------------------
-  function predScanCalendar() {
-    const today = fmtDate(new Date());
-    const people = {}; // key -> { name, months:Set, sessions, rateSum, rateCount, clientRate }
-
-    events.forEach(ev => {
-      if (ev.isReminder) return;
-      if (!ev.date || ev.date > today) return;      // history only, not future bookings
-      if (ev.status === 'cancelled') return;         // cancelled sessions never happened
-
-      let key, name, clientRate = 0;
-      if (ev.clientId) {
-        const c = getClientById(ev.clientId);
-        if (!c) return;
-        key = 'c:' + c.id;
-        name = c.name;
-        clientRate = clientPerSession(c);
-      } else {
-        // Untracked person — group by normalised title, same rule the report uses
-        const t = (ev.title || '').trim();
-        if (!t) return;
-        key = 't:' + t.toLowerCase().replace(/\s+/g, ' ');
-        name = t;
-      }
-      if (!people[key]) {
-        people[key] = { name, months: new Set(), sessions: 0, rateSum: 0, rateCount: 0, clientRate: 0 };
-      }
-      const p = people[key];
-      p.name = name;
-      if (clientRate > 0) p.clientRate = clientRate;
-      p.months.add(ev.date.slice(0, 7));
-      p.sessions++;
-      // Collect any real money seen on the event so we can average a rate
-      const v = eventValue(ev);
-      if (v > 0) { p.rateSum += v; p.rateCount++; }
-    });
-
-    return Object.values(people).map(p => {
-      const monthCount = Math.max(1, p.months.size);
-      const perMonth = Math.round((p.sessions / monthCount) * 10) / 10;
-      // Rate priority: the client's set rate → average of what events were worth → 0
-      const rate = p.clientRate > 0
-        ? p.clientRate
-        : (p.rateCount > 0 ? Math.round((p.rateSum / p.rateCount) * 100) / 100 : 0);
-      return { name: p.name, perMonth, rate, sessions: p.sessions, monthsActive: monthCount };
-    }).sort((a, b) => b.sessions - a.sessions);
-  }
-
-  async function predLoadFromCalendar() {
-    const found = predScanCalendar();
-    if (found.length === 0) {
-      showNotice('No past sessions found on the calendar to analyse.\n\nUse "+ Row" to build a projection by hand.');
-      return;
-    }
-    const noRate = found.filter(f => f.rate === 0).length;
-    let msg = 'Found ' + found.length + ' ' + (found.length === 1 ? 'person' : 'people') + ' in your calendar history.\n\n';
-    msg += 'For each, I\'ll use their real average sessions per month and their rate.\n';
-    if (noRate > 0) {
-      msg += '\n' + noRate + ' ' + (noRate === 1 ? 'has' : 'have') + ' no price anywhere — they\'ll load at AED 0 for you to fill in.\n';
-    }
-    msg += '\nThis replaces whatever is in the calculator now. Continue?';
-    if (!await askConfirm(msg)) return;
-
-    predictionRows = found.map((f, i) => ({
-      id: 'pr-' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 6),
-      name: f.name,
-      perMonth: f.perMonth,
-      rate: f.rate,
-      _histSessions: f.sessions,
-      _histMonths: f.monthsActive,
-    }));
-    savePrediction();
-    predRender();
-  }
-
-  function predAddRow() {
-    predictionRows.push({
-      id: 'pr-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-      name: '', perMonth: 4, rate: 0,
-    });
-    savePrediction();
-    predRender();
-    // Focus the new row's name box
-    setTimeout(() => {
-      const inputs = document.querySelectorAll('#predBody input[data-field="name"]');
-      if (inputs.length) inputs[inputs.length - 1].focus();
-    }, 30);
-  }
-  function predUpdate(id, field, value) {
-    const r = predictionRows.find(x => x.id === id);
+  // Set a row's sessions for the month on screen
+  function planSet(id, value) {
+    const r = planRows.find(x => x.id === id);
     if (!r) return;
-    if (field === 'name') r.name = value;
-    else r[field] = Math.max(0, parseFloat(value) || 0);
-    savePrediction();
-    // Only re-render the totals so the box you're typing in keeps focus
-    predRenderTotals();
+    const n = planWhole(value);
+    if (!r.plan || typeof r.plan !== 'object') r.plan = {};
+    if (planHas(r.plan, planMonth) && planWhole(r.plan[planMonth]) === n) return;
+    r.plan[planMonth] = n;
+    savePlan();
+    renderPlan();
   }
-  function predDeleteRow(id) {
-    predictionRows = predictionRows.filter(x => x.id !== id);
-    savePrediction();
-    predRender();
+
+  // One row on screen per plan row, made once and then only updated, so a
+  // number being typed is never lost while the list redraws
+  const planDom = new Map();
+  function planMakeRow(id) {
+    const li = document.createElement('li');
+    li.className = 'plan-row';
+    const who = document.createElement('button');
+    who.type = 'button'; who.className = 'plan-who';
+    const name = document.createElement('span'); name.className = 'plan-name';
+    const meta = document.createElement('span'); meta.className = 'plan-meta';
+    who.append(name, meta);
+    const step = document.createElement('div'); step.className = 'plan-step';
+    const minus = document.createElement('button');
+    minus.type = 'button'; minus.className = 'minus'; minus.textContent = '−';
+    const n = document.createElement('input');
+    n.className = 'plan-n'; n.id = 'plan-n-' + id; n.inputMode = 'numeric'; n.pattern = '[0-9]*';
+    n.autocomplete = 'off'; n.enterKeyHint = 'done';
+    const plus = document.createElement('button');
+    plus.type = 'button'; plus.className = 'plus'; plus.textContent = '+';
+    step.append(minus, n, plus);
+    const sum = document.createElement('span'); sum.className = 'plan-sum';
+    li.append(who, step, sum);
+    const row = () => planRows.find(x => x.id === id);
+    who.onclick = () => openPlanEdit(id);
+    minus.onclick = () => planSet(id, planCount(row()) - 1);
+    plus.onclick = () => planSet(id, planCount(row()) + 1);
+    n.onfocus = () => n.select();
+    n.oninput = () => {
+      const v = n.value.replace(/\D/g, '').slice(0, 3);
+      if (v !== n.value) n.value = v;
+      planSet(id, v === '' ? 0 : Number(v));
+    };
+    n.onblur = () => renderPlan();
+    n.onkeydown = e => { if (e.key === 'Enter') n.blur(); };
+    const d = { li, who, name, meta, n, minus, plus, sum };
+    planDom.set(id, d);
+    return d;
   }
-  async function predClearAll() {
-    if (predictionRows.length === 0) return;
-    if (!await askConfirm('Remove all ' + predictionRows.length + ' rows from the projection?\n\nThis only clears the calculator — your clients and calendar are untouched.')) return;
-    predictionRows = [];
-    savePrediction();
-    predRender();
-  }
-  // Active months = projection period minus time off
-  function predActiveMonths() {
-    const months = predictionSettings.months || 12;
-    const off = predictionSettings.monthsOff || 0;
-    return Math.max(0, months - off);
-  }
-  function predCompute() {
-    const activeMonths = predActiveMonths();
-    let totalSessions = 0, totalEarned = 0;
-    const rows = predictionRows.map(r => {
-      const sessions = (Number(r.perMonth) || 0) * activeMonths;
-      const earned = sessions * (Number(r.rate) || 0);
-      totalSessions += sessions;
-      totalEarned += earned;
-      return { ...r, sessions, earned };
+
+  function renderPlan() {
+    if (!planMonth) planMonth = PLAN_FIRST;
+    document.getElementById('planMonth').textContent = planMonthName(planMonth);
+    document.getElementById('planPrev').disabled = planMonth <= PLAN_FIRST;
+    const list = document.getElementById('planRows');
+    const ids = new Set(planRows.map(r => r.id));
+    for (const [id, d] of planDom) if (!ids.has(id)) { d.li.remove(); planDom.delete(id); }
+    const sorted = planRows.slice().sort((a, b) =>
+      String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : 1));
+    const active = document.activeElement;
+    const busyRow = active && active.closest ? active.closest('.plan-row') : null;
+    const short = planRef && typeof planRef.short === 'string' ? planRef.short : '';
+    let sessions = 0, income = 0, people = 0;
+    sorted.forEach(r => {
+      const d = planDom.get(r.id) || planMakeRow(r.id);
+      const p = planPrice(r), n = planCount(r), nm = String(r.name || 'Client');
+      sessions += n; income += n * p; if (n > 0) people++;
+      const ref = typeof r.ref === 'number' && Number.isFinite(r.ref) ? r.ref : null;
+      d.name.textContent = nm;
+      d.meta.textContent = planAedPrice(p) + ' a session' + (short && ref !== null ? ' · ' + short + '\u00a0' + ref : '');
+      if (active !== d.n) d.n.value = String(n);
+      d.sum.textContent = planAed(n * p);
+      d.li.classList.toggle('zero', n === 0);
+      d.minus.disabled = n === 0;
+      d.who.setAttribute('aria-label', 'Change ' + nm + ', ' + planAedPrice(p) + ' a session');
+      d.minus.setAttribute('aria-label', 'One less session for ' + nm);
+      d.plus.setAttribute('aria-label', 'One more session for ' + nm);
+      d.n.setAttribute('aria-label', 'Sessions for ' + nm + ' in ' + planMonthName(planMonth));
     });
-    return { rows, totalSessions, totalEarned, activeMonths };
+    // Keep the rows in name order, but don't move them under a finger mid-edit
+    const wanted = sorted.map(r => planDom.get(r.id).li);
+    const now = [...list.children];
+    if (!busyRow && (now.length !== wanted.length || wanted.some((li, i) => now[i] !== li))) list.append(...wanted);
+    else wanted.forEach(li => { if (!li.parentNode) list.append(li); });
+    document.getElementById('planTotal').textContent = planAed(income);
+    document.getElementById('planSub').textContent = planPlural(sessions, 'session') + ' · ' + planPlural(people, 'client');
+    const refLine = document.getElementById('planRef');
+    const real = !!planRef && typeof planRef.label === 'string' && typeof planRef.sessions === 'number' && typeof planRef.income === 'number';
+    refLine.textContent = real ? planRef.label + ' actual: ' + planPlural(planRef.sessions, 'session') + ' · ' + planAed(planRef.income) : '';
+    refLine.hidden = !real;
+    const note = document.getElementById('planNote');
+    note.textContent = planRef && typeof planRef.note === 'string' ? planRef.note : '';
+    note.hidden = !note.textContent;
+    document.getElementById('planEmpty').hidden = planRows.length > 0;
   }
-  function predRenderTotals() {
-    const { rows, totalSessions, totalEarned, activeMonths } = predCompute();
-    const periodMonths = predictionSettings.months || 12;
-    const perMonth = activeMonths > 0 ? totalEarned / activeMonths : 0;
-    const sessPerMonth = activeMonths > 0 ? totalSessions / activeMonths : 0;
-    const avgRate = totalSessions > 0 ? totalEarned / totalSessions : 0;
-    const periodLabel = periodMonths + ' month' + (periodMonths === 1 ? '' : 's');
-    const offNote = (predictionSettings.monthsOff || 0) > 0
-      ? activeMonths + ' active months'
-      : 'per active month';
-    document.getElementById('predSummary').innerHTML = `
-      <div class="pred-stat sessions">
-        <div class="ps-label">Total sessions</div>
-        <div class="ps-value">${Math.round(totalSessions).toLocaleString()}</div>
-        <div class="ps-sub">over ${periodLabel}</div>
-      </div>
-      <div class="pred-stat money">
-        <div class="ps-label">Total earned</div>
-        <div class="ps-value">${fmtMoney(totalEarned)}</div>
-        <div class="ps-sub">${rows.length} client${rows.length === 1 ? '' : 's'}</div>
-      </div>
-      <div class="pred-stat monthly">
-        <div class="ps-label">Per month</div>
-        <div class="ps-value">${fmtMoney(perMonth)}</div>
-        <div class="ps-sub">${sessPerMonth.toFixed(1)} sessions/mo · ${offNote}</div>
-      </div>
-      <div class="pred-stat avg">
-        <div class="ps-label">Average yield</div>
-        <div class="ps-value">${fmtMoney(avgRate)}</div>
-        <div class="ps-sub">per session</div>
-      </div>
-    `;
-    // Update the per-row outputs and the footer total in place
-    rows.forEach(r => {
-      const se = document.getElementById('pred-sess-' + r.id);
-      const me = document.getElementById('pred-money-' + r.id);
-      if (se) se.textContent = Math.round(r.sessions).toLocaleString();
-      if (me) me.textContent = fmtMoney(r.earned);
-    });
-    const ts = document.getElementById('predTotalSessions');
-    const tm = document.getElementById('predTotalMoney');
-    if (ts) ts.textContent = Math.round(totalSessions).toLocaleString();
-    if (tm) tm.textContent = fmtMoney(totalEarned);
+
+  // ---- Add a client to the plan, or change one ----
+  let planEditBack = null;   // where you were, to go back to on close
+  function openPlanEdit(id) {
+    const r = id ? planRows.find(x => x.id === id) : null;
+    if (id && !r) return;
+    planEditBack = document.activeElement;
+    planEditId = r ? r.id : null;
+    planPriceAuto = false;
+    document.getElementById('planEditTitle').textContent = r ? 'Change client' : 'Add client';
+    document.getElementById('planName').value = r ? String(r.name || '') : '';
+    document.getElementById('planPrice').value = r ? String(planPrice(r)) : '';
+    document.getElementById('planCountLabel').textContent = 'Sessions in ' + planMonthName(planMonth || PLAN_FIRST);
+    document.getElementById('planCount').value = '0';
+    document.getElementById('planCountWrap').hidden = !!r;
+    document.getElementById('planRemove').hidden = !r;
+    document.getElementById('planErr').hidden = true;
+    // Your clients who aren't in the plan yet, to pick from
+    const inPlan = new Set(planRows.map(x => String(x.name || '').trim().toLowerCase()));
+    document.getElementById('planNames').innerHTML = clients
+      .filter(c => !c.archived && c.name && !inPlan.has(String(c.name).trim().toLowerCase()))
+      .map(c => '<option value="' + escapeHtml(c.name) + '"></option>').join('');
+    document.getElementById('planEditModal').classList.add('show');
+    setTimeout(() => document.getElementById(r ? 'planPrice' : 'planName').focus(), 50);
   }
-  function predRender() {
-    const body = document.getElementById('predBody');
-    if (predictionRows.length === 0) {
-      body.innerHTML = '<div class="pred-empty">Nothing to project yet.<br>'
-        + 'Press <b>⇩ Load from calendar</b> to pull in everyone you train with their real averages, or <b>+ Row</b> to build one by hand.</div>';
-      predRenderTotals();
-      return;
+  function closePlanEdit() {
+    const m = document.getElementById('planEditModal');
+    if (!m.classList.contains('show')) return;
+    m.classList.remove('show');
+    planEditId = null;
+    const back = planEditBack;
+    planEditBack = null;
+    if (back && back.focus && document.contains(back) && document.getElementById('planModal').classList.contains('show')) back.focus();
+  }
+  function planEditError(text, field) {
+    const e = document.getElementById('planErr');
+    e.textContent = text;
+    e.hidden = false;
+    document.getElementById(field).focus();
+  }
+  // Enter moves to the next box, and saves from the last one
+  function planEditKey(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const order = planEditId ? ['planName', 'planPrice'] : ['planName', 'planPrice', 'planCount'];
+    const i = order.indexOf(e.target.id);
+    if (i >= 0 && i < order.length - 1) document.getElementById(order[i + 1]).focus();
+    else savePlanEdit();
+  }
+  // A name you've booked before brings the price of their latest session
+  function planNameTyped() {
+    if (planEditId) return;
+    const box = document.getElementById('planPrice');
+    if (box.value.trim() && !planPriceAuto) return;
+    const name = document.getElementById('planName').value.trim();
+    let rate = 0;
+    if (name) {
+      const last = gcalHistory(name, fmtDate(new Date())).find(ev => !ev.free && eventValue(ev) > 0);
+      const card = clients.find(c => !c.archived && String(c.name || '').trim().toLowerCase() === name.toLowerCase());
+      rate = last ? eventValue(last) : (card ? clientPerSession(card) : 0);
     }
-    let html = '<div class="pred-row header">'
-      + '<div>Client</div>'
-      + '<div style="text-align:right;">Per month</div>'
-      + '<div style="text-align:right;">Rate (AED)</div>'
-      + '<div style="text-align:right;">Sessions</div>'
-      + '<div style="text-align:right;">Earned</div>'
-      + '<div></div>'
-      + '</div>';
-    predictionRows.forEach(r => {
-      // Show where the loaded average came from, so the number is trustworthy
-      const hist = (r._histSessions && r._histMonths)
-        ? '<div class="pred-hist">' + r._histSessions + ' sessions over ' + r._histMonths + ' month' + (r._histMonths === 1 ? '' : 's') + '</div>'
-        : '';
-      const noRate = (Number(r.rate) || 0) === 0
-        ? '<span class="pred-norate">no rate</span>' : '';
-      html += '<div class="pred-row">'
-        + '<div class="c-name"><input type="text" data-field="name" value="' + escapeHtml(r.name || '') + '" placeholder="Client name" oninput="predUpdate(\'' + r.id + '\',\'name\',this.value)">' + hist + '</div>'
-        + '<div class="c-wk"><input type="number" min="0" step="0.5" value="' + (r.perMonth ?? 0) + '" oninput="predUpdate(\'' + r.id + '\',\'perMonth\',this.value)"></div>'
-        + '<div class="c-rate"><input type="number" min="0" step="0.01" value="' + (r.rate ?? 0) + '" oninput="predUpdate(\'' + r.id + '\',\'rate\',this.value)">' + noRate + '</div>'
-        + '<div class="c-sess pred-out" id="pred-sess-' + r.id + '">0</div>'
-        + '<div class="c-money pred-out money" id="pred-money-' + r.id + '">—</div>'
-        + '<div class="c-del"><button class="pred-del" onclick="predDeleteRow(\'' + r.id + '\')" title="Remove row">&times;</button></div>'
-        + '</div>';
-    });
-    html += '<div class="pred-row total">'
-      + '<div>TOTAL</div><div></div><div></div>'
-      + '<div class="pred-out" id="predTotalSessions">0</div>'
-      + '<div class="pred-out money" id="predTotalMoney">—</div>'
-      + '<div></div>'
-      + '</div>';
-    body.innerHTML = html;
-    predRenderTotals();
+    box.value = rate > 0 ? String(Math.round(rate * 100) / 100) : '';
+    planPriceAuto = rate > 0;
   }
-  function predExportCsv() {
-    const { rows, totalSessions, totalEarned, activeMonths } = predCompute();
-    if (rows.length === 0) { showNotice('Nothing to export yet.'); return; }
-    const out = [['Client', 'Sessions per month', 'Rate (AED)', 'Projected sessions', 'Projected earnings (AED)']];
-    rows.forEach(r => out.push([
-      r.name || '(unnamed)',
-      r.perMonth || 0,
-      (Number(r.rate) || 0).toFixed(2),
-      Math.round(r.sessions),
-      r.earned.toFixed(2),
-    ]));
-    out.push(['TOTAL', '', '', Math.round(totalSessions), totalEarned.toFixed(2)]);
-    out.push([]);
-    out.push(['Projection period', (predictionSettings.months || 12) + ' months']);
-    out.push(['Months off', predictionSettings.monthsOff || 0]);
-    out.push(['Active months used', activeMonths]);
-    const csv = out.map(r => r.map(cell => {
-      const s = String(cell == null ? '' : cell);
-      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    }).join(',')).join('\n');
-    const fname = 'projection-' + fmtDate(new Date()) + '.csv';
-    saveFile(fname, csv);
+  function savePlanEdit() {
+    const name = document.getElementById('planName').value.trim().replace(/\s+/g, ' ').slice(0, 40);
+    const digits = document.getElementById('planPrice').value.replace(/[^\d.]/g, '');
+    const price = Number(digits);
+    if (!name) { planEditError('Enter a name.', 'planName'); return; }
+    if (!digits || !Number.isFinite(price)) { planEditError('Enter the price per session in AED.', 'planPrice'); return; }
+    const cost = Math.round(price * 100) / 100;
+    if (planEditId) {
+      const r = planRows.find(x => x.id === planEditId);
+      if (r) { r.name = name; r.price = cost; }
+    } else {
+      const n = planWhole(document.getElementById('planCount').value.replace(/\D/g, ''));
+      planRows.push({ id: 'pl-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), name, price: cost, plan: { [planMonth || PLAN_FIRST]: n } });
+    }
+    savePlan();
+    closePlanEdit();
+    renderPlan();
+  }
+  function removePlanRow() {
+    const i = planRows.findIndex(x => x.id === planEditId);
+    closePlanEdit();
+    if (i < 0) return;
+    const gone = planRows.splice(i, 1)[0];
+    savePlan();
+    renderPlan();
+    planToast('Removed ' + (gone.name || 'client'), () => {
+      if (planRows.some(x => x.id === gone.id)) return;
+      planRows.push(gone);
+      savePlan();
+      renderPlan();
+    });
+  }
+  // A short message at the bottom, with Undo
+  let planUndoFn = null, planToastTimer = null;
+  function planToast(text, undo) {
+    document.getElementById('planToastText').textContent = text;
+    planUndoFn = undo || null;
+    document.getElementById('planUndo').hidden = !undo;
+    document.getElementById('planToast').hidden = false;
+    clearTimeout(planToastTimer);
+    planToastTimer = setTimeout(() => { document.getElementById('planToast').hidden = true; planUndoFn = null; }, 8000);
+  }
+  function planUndo() {
+    const f = planUndoFn;
+    planUndoFn = null;
+    clearTimeout(planToastTimer);
+    document.getElementById('planToast').hidden = true;
+    if (f) f();
   }
 
   // =========================================================================
@@ -5790,7 +5756,7 @@
     if (which === 'report')      openReportModal();
     else if (which === 'clientsdir') openClientsDir();
     else if (which === 'financials') openFinancials();
-    else if (which === 'prediction') openPrediction();
+    else if (which === 'plan') openPlan();
     else if (which === 'potentials') openPotentialsList();
     else if (which === 'trash')  openTrashModal();
     else if (which === 'activity') openActivityLog();
@@ -5839,9 +5805,9 @@
       // v5 addition: financials (expenses + manual income)
       expenses,
       manualIncome,
-      // v6 addition: prediction calculator sandbox
-      predictionRows,
-      predictionSettings
+      // v7 addition: business plan (sessions planned per client, month by month)
+      planRows,
+      planRef
     };
     const stamp = (() => {
       const d = new Date();
@@ -6018,10 +5984,8 @@
         if (Array.isArray(data.potentialClients)) potentialClients = data.potentialClients;
         if (Array.isArray(data.expenses))         expenses = data.expenses;
         if (Array.isArray(data.manualIncome))     manualIncome = data.manualIncome;
-        if (Array.isArray(data.predictionRows))   predictionRows = data.predictionRows;
-        if (data.predictionSettings && typeof data.predictionSettings === 'object') {
-          predictionSettings = data.predictionSettings;
-        }
+        if (Array.isArray(data.planRows))         planRows = data.planRows;
+        if (data.planRef && typeof data.planRef === 'object') planRef = { ...data.planRef, id: 'ref' };
         saveClients();
         saveEvents();
         saveTrash();
@@ -6029,7 +5993,7 @@
         savePotentialClients();
         saveExpenses();
         saveManualIncome();
-        savePrediction();
+        savePlan();
         updatePotentialsBadge();
         logActivity('import',
           'Restored backup from ' + exported + ' — ' + clientCount + ' clients, ' + eventCount + ' events',
@@ -7809,6 +7773,8 @@
       // Then: if any modal is open, ESC closes it (original behavior).
       const anyModalOpen = document.querySelector('.modal-overlay.show');
       if (anyModalOpen) {
+        // Over the business plan, Esc closes just the client window
+        if (document.getElementById('planEditModal').classList.contains('show')) { closePlanEdit(); return; }
         closeEventModal();
         closeClientModal();
         closeReportModal();
@@ -7821,7 +7787,7 @@
         closeIncomeEditor();
         closeClientsDir();
         closeClientDetail();
-        closePrediction();
+        closePlan();
         closeBackups();
         closeGcalEvent();
         return;
@@ -8347,12 +8313,11 @@
     'lists/potentials':     { get: () => potentialClients, set: v => { potentialClients = v; } },
     'lists/expenses':       { get: () => expenses,         set: v => { expenses = v; } },
     'lists/manualIncome':   { get: () => manualIncome,     set: v => { manualIncome = v; } },
-    'lists/prediction':     { get: () => predictionRows,   set: v => { predictionRows = v; } },
+    'lists/plan':           { get: () => planRows,         set: v => { planRows = v; } },
+    'lists/planRef':        { get: () => planRef ? [planRef] : [], set: v => { planRef = v.find(x => x && x.id === 'ref') || null; } },
     'lists/settings': {
-      get: () => [{ ...predictionSettings, id: 'prediction' }, appPrefs],
+      get: () => [appPrefs],
       set: v => {
-        const p = v.find(x => x.id === 'prediction');
-        if (p) { predictionSettings = { ...p }; delete predictionSettings.id; }
         const a = v.find(x => x.id === 'app');
         if (a) appPrefs = { ...a };
       }
@@ -8560,7 +8525,7 @@
     if (open('clientsDirModal')) renderClientsDir();
     if (open('potentialsListModal')) renderPotentialsList();
     if (open('reportModal')) renderReport();
-    if (open('predictionModal') && !document.getElementById('predictionModal').contains(document.activeElement)) predRender();
+    if (open('planModal')) renderPlan();
   }
 
   const heldSnapshots = [];   // updates that arrived while a question was open
