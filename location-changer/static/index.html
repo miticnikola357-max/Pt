@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Location Changer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<aside>
+  <h1>Location Changer</h1>
+  <p id="phone" class="phone" role="status">Looking for your iPhone…</p>
+
+  <form id="search">
+    <label for="query">Search for a place or enter coordinates</label>
+    <div class="row">
+      <input id="query" autocomplete="off" placeholder="Eiffel Tower, or 48.8584, 2.2945">
+      <button>Search</button>
+    </div>
+  </form>
+  <ul id="results"></ul>
+
+  <section>
+    <h2>Selected place</h2>
+    <p id="selected">Click the map to choose a place.</p>
+    <button id="set" class="primary" disabled>Move iPhone here</button>
+    <button id="clear">Restore real location</button>
+    <p id="message" role="alert"></p>
+  </section>
+
+  <section>
+    <h2>Saved places</h2>
+    <ul id="saved"></ul>
+    <button id="save" disabled>Save selected place</button>
+  </section>
+</aside>
+<main id="map" aria-label="Map"></main>
+<script src="/static/leaflet/leaflet.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
