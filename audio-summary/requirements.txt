@@ -1,0 +1,5 @@
+anthropic>=2.24,<3
+faster-whisper>=1.2,<2
+flask>=3.1,<4
+# faster-whisper 1.2 can't open files with PyAV 19 or newer.
+av>=15,<19

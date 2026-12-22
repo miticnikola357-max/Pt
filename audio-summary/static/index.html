@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio Summary</title>
+<style>
+:root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#5d6678; --line:#d5dae3; --accent:#1a63d8; --on-accent:#fff; --error:#b3261e; }
+@media (prefers-color-scheme: dark) { :root { --bg:#14171d; --card:#1e232c; --text:#e8ebf1; --muted:#a0a9ba; --line:#39414f; --accent:#8ab4f8; --on-accent:#10213d; --error:#f2b8b5; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 system-ui,sans-serif; }
+main { max-width:720px; margin:0 auto; padding:32px 16px 64px; }
+h1 { font-size:1.7rem; margin:0 0 4px; }
+h2 { font-size:1.4rem; line-height:1.3; margin:0 0 16px; overflow-wrap:anywhere; }
+h3 { font-size:1rem; margin:20px 0 4px; }
+p { margin:0; }
+.muted { color:var(--muted); }
+#drop { display:block; margin:24px 0 12px; padding:36px 16px; text-align:center; border:2px dashed var(--line); border-radius:12px; background:var(--card); cursor:pointer; }
+#drop.over, #drop:hover, #drop:focus-within { border-color:var(--accent); }
+#file { position:absolute; opacity:0; width:1px; height:1px; }
+button { font:inherit; padding:8px 16px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; }
+button.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+button:disabled { opacity:.5; cursor:default; }
+.row { display:flex; flex-wrap:wrap; gap:8px; margin-top:20px; }
+progress { width:100%; accent-color:var(--accent); }
+#status { margin:20px 0; }
+#error { color:var(--error); margin:20px 0; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-top:20px; overflow-wrap:anywhere; }
+ul,ol { margin:0; padding-left:1.4em; }
+li { margin:6px 0; }
+summary { cursor:pointer; font-weight:600; }
+#transcript p { margin-top:8px; }
+#transcript time { color:var(--muted); font-size:.85em; margin-right:8px; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Audio Summary</h1>
+  <p class="muted">Put in a recording. Get the text, the conclusion and the most important things.</p>
+
+  <label id="drop">
+    <input type="file" id="file" accept="audio/*,video/*">
+    <strong>Choose an audio file</strong> or drop it here<br>
+    <span class="muted">MP3, M4A, WAV, OGG, voice messages, video</span>
+  </label>
+  <button id="record">Record with microphone</button>
+
+  <div id="status" role="status" hidden><p id="statusText"></p><progress id="bar"></progress></div>
+  <div id="error" role="alert" hidden></div>
+  <button id="retry" class="primary" hidden>Try the summary again</button>
+
+  <section id="result" class="card" hidden>
+    <h2 id="title"></h2>
+    <h3>Conclusion</h3><p id="conclusion"></p>
+    <div id="pointsBox"><h3>Most important</h3><ol id="points"></ol></div>
+    <div id="actionsBox"><h3>To do</h3><ul id="actions"></ul></div>
+    <div class="row"><button id="copy">Copy</button><button id="download">Download with full text</button></div>
+  </section>
+
+  <details id="textBox" class="card" hidden><summary>Full text</summary><div id="transcript"></div></details>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let segments = [], result = null, recorder = null, busy = false;
+
+const clock = s => {
+  s = Math.floor(s);
+  const mm = String(Math.floor(s / 60) % 60).padStart(2, "0"), ss = String(s % 60).padStart(2, "0");
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${mm}:${ss}` : `${mm}:${ss}`;
+};
+function status(text, value) {
+  $("status").hidden = !text;
+  $("statusText").textContent = text || "";
+  if (value === undefined) $("bar").removeAttribute("value"); else $("bar").value = value;
+}
+function fail(text) { status(); $("error").textContent = text; $("error").hidden = !text; }
+function setBusy(on) { busy = on; $("file").disabled = $("record").disabled = on; }
+
+function addSegment(seg) {
+  segments.push(seg);
+  const p = document.createElement("p"), t = document.createElement("time");
+  t.textContent = clock(seg.start);
+  p.append(t, seg.text);
+  $("transcript").append(p);
+  $("textBox").hidden = false;
+}
+
+async function transcribe(file) {
+  const form = new FormData();
+  form.append("audio", file, file.name);
+  const res = await fetch("/transcribe", { method: "POST", body: form });
+  if (!res.ok) throw new Error((await res.json()).error);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "", finished = false;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const lines = (buffer + value).split("\n");
+    buffer = lines.pop();
+    for (const line of lines) {
+      const event = JSON.parse(line);
+      if (event.error) throw new Error(event.error);
+      if (event.done) { finished = true; continue; }
+      addSegment(event);
+      status("Turning speech into text…", event.progress);
+    }
+  }
+  if (!finished) throw new Error("The connection was lost before the text was finished.");
+}
+
+async function summarize() {
+  $("retry").hidden = true;
+  fail("");
+  status("Finding what matters…");
+  try {
+    const res = await fetch("/summarize", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: segments.map(s => s.text).join("\n") }),
+    });
+    const data = await res.json().catch(() => ({ error: "Something went wrong. Details are in the terminal." }));
+    if (!res.ok) throw new Error(data.error);
+    result = data;
+    show();
+    status();
+  } catch (e) {
+    fail(e instanceof TypeError ? "Can't reach the program. Is it still running?" : e.message);
+    $("retry").hidden = false;
+  }
+}
+
+function fill(id, items) {
+  $(id).replaceChildren(...items.map(text => {
+    const li = document.createElement("li"); li.textContent = text; return li;
+  }));
+  $(id + "Box").hidden = !items.length;
+}
+function show() {
+  $("title").textContent = result.title;
+  $("conclusion").textContent = result.conclusion;
+  fill("points", result.key_points);
+  fill("actions", result.action_items);
+  $("result").hidden = false;
+}
+
+async function run(file) {
+  if (busy || !file) return;
+  setBusy(true);
+  segments = []; result = null;
+  $("transcript").replaceChildren();
+  $("result").hidden = $("textBox").hidden = $("retry").hidden = true;
+  fail("");
+  status("Preparing… the first time, this downloads the speech model and can take a few minutes.");
+  try {
+    await transcribe(file);
+    if (segments.length) await summarize();
+    else fail("No speech was found in this recording.");
+  } catch (e) {
+    fail(e instanceof TypeError ? "Can't reach the program. Is it still running?" : e.message);
+  }
+  setBusy(false);
+}
+
+$("file").onchange = e => { run(e.target.files[0]); e.target.value = ""; };
+$("retry").onclick = async () => { setBusy(true); await summarize(); setBusy(false); };
+addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+addEventListener("dragleave", () => $("drop").classList.remove("over"));
+addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); if (!recorder) run(e.dataTransfer.files[0]); });
+
+$("record").onclick = async () => {
+  if (recorder) { recorder.stop(); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch { fail("Microphone access was not allowed."); return; }
+  fail("");
+  const chunks = [], began = Date.now(), button = $("record");
+  recorder = new MediaRecorder(stream);
+  const tick = () => { button.textContent = `Stop recording (${clock((Date.now() - began) / 1000)})`; };
+  const timer = setInterval(tick, 500);
+  tick();
+  $("file").disabled = true;
+  recorder.ondataavailable = e => chunks.push(e.data);
+  recorder.onstop = () => {
+    clearInterval(timer);
+    stream.getTracks().forEach(t => t.stop());
+    const type = recorder.mimeType;
+    recorder = null;
+    button.textContent = "Record with microphone";
+    run(new File(chunks, type.includes("mp4") ? "recording.mp4" : "recording.webm", { type }));
+  };
+  recorder.start();
+};
+
+function asText(full) {
+  const parts = [result.title, "", "CONCLUSION", result.conclusion];
+  if (result.key_points.length) parts.push("", "MOST IMPORTANT", ...result.key_points.map((p, i) => `${i + 1}. ${p}`));
+  if (result.action_items.length) parts.push("", "TO DO", ...result.action_items.map(a => `- ${a}`));
+  if (full) parts.push("", "FULL TEXT", ...segments.map(s => `[${clock(s.start)}] ${s.text}`));
+  return parts.join("\n") + "\n";
+}
+$("copy").onclick = async () => {
+  await navigator.clipboard.writeText(asText(false));
+  $("copy").textContent = "Copied";
+  setTimeout(() => { $("copy").textContent = "Copy"; }, 1500);
+};
+$("download").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([asText(true)], { type: "text/plain" }));
+  a.download = "summary.txt";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+</script>
+</body>
+</html>
