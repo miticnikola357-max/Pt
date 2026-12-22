@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Audio summary</title>
-<meta name="claude:search" content="An app that turns a recording into text and a summary. A person drops in an audio or video file, or speaks, and gets the conclusion, the most important points, the to-dos and the full text, with a private history. It looks like a bright highlighter-yellow panel with a sound wave above a white sheet. Also: transcriber, voice memo summarizer, meeting notes.">
+<meta name="claude:search" content="An app that turns a recording into text and a summary. A person uploads one or more MP3 or other audio files, or speaks, and gets the conclusion, the most important points, the to-dos and the full text, with a private history. It looks like a bright highlighter-yellow panel with a sound wave above a white sheet. Also: transcriber, voice memo summarizer, meeting notes.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&display=swap">
 <style>
@@ -24,6 +24,9 @@ p{margin-block:0}
 #drop.over{background:#fff}
 #drop:has(:focus-visible){outline:3px solid #2b2bd6;outline-offset:3px}
 #file{position:absolute;opacity:0;width:1px;height:1px}
+#upload{display:block;width:fit-content;max-width:100%;margin:0 auto 10px;padding:12px 28px;border-radius:10px;background:var(--coal);color:#fff;font-size:19px}
+#drop:has(:disabled){cursor:default}#drop:has(:disabled) #upload{opacity:.45}
+#dropText{overflow-wrap:anywhere}
 #wave{display:flex;align-items:center;gap:2px;height:clamp(90px,16vw,150px);margin-bottom:14px}
 #wave i{flex:1;background:var(--coal);border-radius:2px;opacity:.28}
 #wave i.on{opacity:1}
@@ -31,14 +34,14 @@ p{margin-block:0}
 button,select{font:inherit;font-weight:500;min-height:44px;padding:8px 16px;border-radius:10px;border:1.5px solid currentColor;background:transparent;color:inherit;cursor:pointer}
 select{max-width:100%}select option{color:#17150c;background:#fff}
 button.main{background:var(--act);border-color:var(--act);color:var(--bg)}
-header button.dark{background:var(--coal);border-color:var(--coal);color:#fff}
+
 button:disabled,select:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--act);outline-offset:2px}
 header :focus-visible{outline-color:#2b2bd6}
 label.lang{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #status{margin-top:16px;font-weight:500}
 audio{display:block;width:100%;margin-top:14px}
-#error{color:var(--bad);font-weight:500;margin-bottom:20px}
+#error{white-space:pre-line;color:var(--bad);font-weight:500;margin-bottom:20px}
 .soft{color:var(--soft)}
 #conclusion{font-size:clamp(19px,2.6vw,23px);line-height:1.45;max-width:46em;overflow-wrap:anywhere}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 48px;margin-top:32px}
@@ -57,15 +60,16 @@ textarea{display:block;width:100%;min-height:240px;margin-top:12px;padding:14px;
   <claude-header></claude-header>
   <h1>Put in a recording, get what matters</h1>
   <label id="drop">
-    <input type="file" id="file" accept="audio/*,video/*">
+    <input type="file" id="file" multiple>
     <div id="wave" aria-hidden="true"></div>
-    <strong id="dropText">Choose an audio file or drop it here</strong>
+    <strong id="upload">Upload MP3 files</strong>
+    <span id="dropText">or drop them here. M4A, WAV and video work too.</span>
   </label>
   <audio id="player" controls hidden></audio>
   <p id="status" role="status" hidden></p>
   <div class="row">
-    <button id="speak" class="dark" hidden>Speak instead</button>
-    <button id="stop" class="dark" hidden>Cancel</button>
+    <button id="speak" hidden>Speak instead</button>
+    <button id="stop" hidden>Cancel</button>
     <label class="lang" for="lang">Spoken language <select id="lang"><option value="">Detect it</option></select></label>
   </div>
 </header>
@@ -107,6 +111,8 @@ const EXAMPLE = {
   action_items: ["Mira: tell the three remaining stalls by Friday", "Jon: change the date on the posters"],
 };
 const LANGS = "af ar hy az be bs bg ca zh hr cs da nl en et fi fr gl de el he hi hu is id it ja kn kk ko lv lt mk ms mr mi ne no fa pl pt ro ru sr sk sl es sw sv tl ta th tr uk ur vi cy".split(" ");
+const DROP = $("dropText").textContent;
+let queue = [], total = 0, skipped = [];
 let result = null, docId = null, busy = false, worker = null, controller = null, heard = "", audioUrl = null;
 let store = null, dictation = null, speaking = false;
 
@@ -118,7 +124,7 @@ $("lang").onchange = () => { try { localStorage.setItem("lang", $("lang").value)
 
 const clock = s => [s >= 3600 && Math.floor(s / 3600), Math.floor(s / 60) % 60, Math.floor(s) % 60]
   .filter(x => x !== false).map(x => String(x).padStart(2, "0")).join(":");
-function status(text) { $("status").hidden = !text; $("status").textContent = text || ""; }
+function status(text) { $("status").hidden = !text; $("status").textContent = text ? (total > 1 ? `File ${total - queue.length} of ${total}. ` : "") + text : ""; }
 function fail(text) { $("error").hidden = !text; $("error").textContent = text || ""; }
 function setBusy(on) {
   busy = on;
@@ -188,37 +194,57 @@ function listen(audio) {
     worker.postMessage({ audio, language: $("lang").value || undefined }, [audio.buffer]);
   });
 }
-async function runFile(file) {
-  if (busy || speaking || !file) return;
-  setBusy(true); fail(); $("retry").hidden = true;
-  let mine = controller = new AbortController();
-  status("Opening the file…");
-  try {
-    let audio;
-    try { audio = await readAudio(file); }
-    catch { throw new Error("This file could not be opened. Try an MP3, M4A or WAV file."); }
-    if (mine.signal.aborted) return;
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    $("player").src = audioUrl = URL.createObjectURL(file);
-    $("player").hidden = false;
-    $("dropText").textContent = file.name;
-    drawWave(peaksOf(audio));
-    result = docId = null; show(null); $("text").value = "";
-    await Promise.race([listen(audio), new Promise((_, no) => mine.signal.addEventListener("abort", () => no(null)))]);
-    if (!$("text").value.trim()) throw new Error("No speech was found in this recording.");
-    await summarize();
-  } catch (e) {
-    if (e) fail(e.message);
-  } finally {
-    if (controller === mine) setBusy(false);
-    keep();
-  }
+function addFiles(files) {
+  if (busy || speaking || !files.length) return;
+  queue = [...files]; total = queue.length; skipped = [];
+  work();
 }
-$("file").onchange = e => { runFile(e.target.files[0]); e.target.value = ""; };
+// Take the waiting files one by one. A failed summary pauses the line, so no text is lost.
+async function work(again) {
+  if (busy || speaking) return;
+  const mine = controller = new AbortController();
+  setBusy(true); fail(); $("retry").hidden = true;
+  let ok = true;
+  if (again) ok = await summarize();
+  while (ok && queue.length && !mine.signal.aborted) {
+    const file = queue.shift();
+    try {
+      await hear(file, mine.signal);
+      ok = await summarize();
+    } catch (e) {
+      if (e) skipped.push(total > 1 ? `${file.name}: ${e.message}` : e.message);
+    }
+  }
+  if (controller !== mine) return;
+  if (!ok && queue.length && !mine.signal.aborted) {
+    if ($("retry").hidden) queue = [];
+    else fail($("error").textContent + ` ${queue.length} more waiting; they continue after this one.`);
+  }
+  if (ok && skipped.length) fail(skipped.join("\n"));
+  if (!queue.length) total = 0;
+  setBusy(false);
+  keep();
+}
+async function hear(file, signal) {
+  status("Opening the file…");
+  let audio;
+  try { audio = await readAudio(file); }
+  catch { throw new Error("This file could not be opened. Try an MP3, M4A or WAV file."); }
+  if (signal.aborted) throw null;
+  if (audioUrl) URL.revokeObjectURL(audioUrl);
+  $("player").src = audioUrl = URL.createObjectURL(file);
+  $("player").hidden = false;
+  $("dropText").textContent = file.name;
+  drawWave(peaksOf(audio));
+  result = docId = null; show(null); $("text").value = "";
+  await Promise.race([listen(audio), new Promise((_, no) => signal.addEventListener("abort", () => no(null)))]);
+  if (!$("text").value.trim()) throw new Error("No speech was found in this recording.");
+}
+$("file").onchange = e => { addFiles(e.target.files); e.target.value = ""; };
 addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
 addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("over"); });
-addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); runFile(e.dataTransfer.files[0]); });
-$("stop").onclick = () => { controller?.abort(); worker?.terminate(); worker = null; setBusy(false); };
+addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); addFiles(e.dataTransfer.files); });
+$("stop").onclick = () => { queue = []; total = 0; controller?.abort(); worker?.terminate(); worker = null; setBusy(false); };
 
 // ---------- text to summary
 const PROMPT = `Below is the text of an audio recording. Summarize it for someone who has not heard it.
@@ -243,7 +269,7 @@ const TROUBLE = {
 };
 async function summarize() {
   const text = $("text").value.trim();
-  if (!text) { fail("There is no text to summarize yet."); return; }
+  if (!text) { fail("There is no text to summarize yet."); return false; }
   fail(); $("retry").hidden = true;
   status("Finding what matters…");
   const { signal } = controller;
@@ -251,26 +277,21 @@ async function summarize() {
     const sample = await use("sample");
     if (!sample) throw { code: "sampling_disabled" };
     const r = await sample.json(PROMPT + text + "\n</recording>", { signal, cache: false });
-    if (signal.aborted) return;
+    if (signal.aborted) return false;
     const list = x => Array.isArray(x) ? x.filter(s => typeof s === "string" && s.trim()) : [];
     if (typeof r?.title !== "string" || typeof r.conclusion !== "string") throw { code: "invalid_json" };
     result = { title: r.title, conclusion: r.conclusion, key_points: list(r.key_points), action_items: list(r.action_items) };
     show(result);
-    store?.save();
+    store.save();
+    return true;
   } catch (e) {
-    if (signal.aborted || e?.code === "cancelled") return;
+    if (signal.aborted || e?.code === "cancelled") return false;
     fail(TROUBLE[e?.code] || "The summary did not come through. The full text is safe below.");
     $("retry").hidden = ["not_granted", "sampling_disabled"].includes(e?.code);
+    return false;
   }
 }
-$("again").onclick = $("retry").onclick = async () => {
-  if (busy || speaking) return;
-  const mine = controller = new AbortController();
-  setBusy(true);
-  await summarize();
-  if (controller === mine) setBusy(false);
-  keep();
-};
+$("again").onclick = $("retry").onclick = () => work(true);
 
 // ---------- speaking
 use("dictation").then(d => {
@@ -297,7 +318,7 @@ $("speak").onclick = () => {
     else if (e?.code === "unavailable") fail("Speaking is not available in this language here. You can still use an audio file.");
     else if (!["dismissed", "stopped"].includes(e?.code)) fail("The microphone did not start. Try again.");
   });
-  speaking = true; heard = ""; result = docId = null;
+  speaking = true; heard = ""; queue = []; total = 0; result = docId = null;
   fail(); show(null); $("retry").hidden = true; $("text").value = "";
   $("file").disabled = $("again").disabled = true;
 };
@@ -321,48 +342,54 @@ use("downloads").then(d => {
   $("save").onclick = () => d.save({ filename: "summary.txt", data: new Blob([asText(true)], { type: "text/plain" }) }).catch(() => {});
 });
 
-// ---------- private history
+// ---------- history: private and lasting where the page can store data, else until it closes
+const entry = () => ({ ...result, text: $("text").value, updated: Date.now() });
+const memory = new Map();
+const drawMemory = () => drawList([...memory].map(([id, item]) => ({ id, ...item })));
+store = {
+  save() { docId ??= "r" + Date.now(); memory.set(docId, entry()); drawMemory(); },
+  remove(id) { memory.delete(id); drawMemory(); },
+};
+function drawList(items) {
+  items = items.filter(d => typeof d.title === "string").sort((a, b) => b.updated - a.updated);
+  $("past").hidden = !items.length;
+  $("list").replaceChildren(...items.map(item => {
+    const li = document.createElement("li"), open = document.createElement("button"), when = document.createElement("small"), del = document.createElement("button");
+    open.className = "open"; open.textContent = item.title;
+    when.textContent = new Date(item.updated).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    open.append(when);
+    del.textContent = "Delete"; del.setAttribute("aria-label", "Delete " + item.title);
+    open.disabled = del.disabled = busy;
+    open.onclick = () => {
+      if (busy || speaking) return;
+      queue = []; total = 0; docId = item.id;
+      result = { title: item.title, conclusion: item.conclusion, key_points: [...item.key_points], action_items: [...item.action_items] };
+      $("text").value = item.text; $("player").hidden = true; $("player").pause();
+      $("dropText").textContent = DROP; restWave();
+      fail(); $("retry").hidden = true; show(result); keep();
+      $("summary").scrollIntoView();
+    };
+    del.onclick = () => {
+      if (del.textContent === "Delete") { del.textContent = "Delete for good?"; setTimeout(() => { del.textContent = "Delete"; }, 4000); return; }
+      if (docId === item.id) docId = null;
+      store.remove(item.id);
+    };
+    li.append(open, del);
+    return li;
+  }));
+}
 Promise.all([use("db"), use("user")]).then(async ([db, user]) => {
   const id = db && await user?.id();
-  if (!id) return;
+  if (!id) { $("pastNote").textContent = "These stay here until you close the page. Copy what you want to keep."; return; }
   const home = "data/users/" + id;
+  const write = (key, item) => db.doc(`${home}/${key}`).set(item)
+    .catch(() => fail("A summary is ready, but it could not be saved to your list. Copy it to keep it."));
   store = {
-    async save() {
-      docId ??= "r" + Date.now();
-      const item = { ...result, text: $("text").value, updated: Date.now() };
-      try { await db.doc(`${home}/${docId}`).set(item); }
-      catch { fail("The summary is ready, but it could not be saved to your list. Copy it to keep it."); }
-    },
+    save() { docId ??= "r" + Date.now(); return write(docId, entry()); },
+    remove(key) { return db.doc(`${home}/${key}`).delete().catch(() => fail("It could not be deleted. Try again.")); },
   };
-  if (result && !docId) store.save();
-  db.collection(home).onSnapshot(snap => {
-    const items = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => typeof d.title === "string").sort((a, b) => b.updated - a.updated);
-    $("past").hidden = !items.length;
-    $("list").replaceChildren(...items.map(item => {
-      const li = document.createElement("li"), open = document.createElement("button"), when = document.createElement("small"), del = document.createElement("button");
-      open.className = "open"; open.textContent = item.title;
-      when.textContent = new Date(item.updated).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-      open.append(when);
-      del.textContent = "Delete"; del.setAttribute("aria-label", "Delete " + item.title);
-      open.disabled = del.disabled = busy;
-      open.onclick = () => {
-        if (busy || speaking) return;
-        docId = item.id;
-        result = { title: item.title, conclusion: item.conclusion, key_points: [...item.key_points], action_items: [...item.action_items] };
-        $("text").value = item.text; $("player").hidden = true; $("player").pause();
-        $("dropText").textContent = "Choose an audio file or drop it here"; restWave();
-        fail(); $("retry").hidden = true; show(result); keep();
-        $("summary").scrollIntoView();
-      };
-      del.onclick = () => {
-        if (del.textContent === "Delete") { del.textContent = "Delete for good?"; setTimeout(() => { del.textContent = "Delete"; }, 4000); return; }
-        if (docId === item.id) docId = null;
-        db.doc(`${home}/${item.id}`).delete().catch(() => fail("It could not be deleted. Try again."));
-      };
-      li.append(open, del);
-      return li;
-    }));
-  }, () => {});
+  for (const [key, item] of memory) write(key, item);
+  db.collection(home).onSnapshot(snap => drawList(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => {});
 });
 
 // ---------- keep the work if the page is updated while open
