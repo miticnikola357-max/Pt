@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Location Changer",
+  "description": "Pick a place on a map and websites see it as your location.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "119",
+  "permissions": ["storage"],
+  "icons": { "128": "icon.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Location Changer" },
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["bridge.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_origin_as_fallback": true
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["override.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true,
+      "match_origin_as_fallback": true
+    }
+  ]
+}

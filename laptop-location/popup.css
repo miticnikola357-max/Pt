@@ -10,16 +10,16 @@
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; height: 100vh; display: flex; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
-aside { width: 340px; flex: none; padding: 20px; overflow-y: auto; border-right: 1px solid var(--line); }
+body { margin: 0; width: 780px; height: 560px; display: flex; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+aside { width: 310px; flex: none; padding: 16px; overflow-y: auto; border-right: 1px solid var(--line); }
 main { flex: 1; min-width: 0; z-index: 0; }
 h1 { font-size: 21px; margin: 0 0 4px; }
 h2 { font-size: 15px; margin: 0 0 6px; }
 p { margin: 0 0 12px; overflow-wrap: anywhere; }
-section { margin-top: 24px; }
+section { margin-top: 18px; }
 label { display: block; margin-bottom: 6px; }
-.phone { color: var(--muted); margin-bottom: 20px; }
-.phone.moved { color: var(--accent); font-weight: 600; }
+.status { color: var(--muted); margin-bottom: 20px; }
+.status.moved { color: var(--accent); font-weight: 600; }
 .row { display: flex; gap: 8px; }
 input { flex: 1; min-width: 0; }
 input, button { font: inherit; color: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); }
@@ -29,17 +29,10 @@ button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 section > button { width: 100%; margin-bottom: 8px; }
 .primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
-#message { margin: 4px 0 0; color: var(--error); }
-#message:empty { display: none; }
 ul { list-style: none; margin: 0; padding: 0; }
 li { display: flex; border-bottom: 1px solid var(--line); }
 li.note { padding: 8px 0; color: var(--muted); border: 0; }
 li button { border: 0; background: none; padding: 9px 4px; border-radius: 4px; }
 li button:first-child { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
 li button:hover { color: var(--accent); }
-@media (max-width: 720px) {
-  body { flex-direction: column-reverse; height: auto; }
-  aside { width: 100%; border-right: 0; }
-  main { flex: none; height: 45vh; }
-}
 #saved { margin-bottom: 10px; }

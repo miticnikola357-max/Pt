@@ -1,5 +1,4 @@
 const $ = (id) => document.getElementById(id);
-const STORE = "savedPlaces";
 
 const map = L.map("map", { worldCopyJump: true }).setView([30, 0], 2);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -9,7 +8,6 @@ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
 
 let selected = null; // { name, lat, lng }
 let marker = null;
-let busy = false;
 
 const coords = (lat, lng) => `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 
@@ -24,8 +22,7 @@ function select(place, zoom) {
   if (zoom) map.setView(at, Math.max(map.getZoom(), 14));
   const where = coords(place.lat, place.lng);
   $("selected").textContent = place.name === where ? where : `${place.name} (${where})`;
-  $("message").textContent = "";
-  updateButtons();
+  $("set").disabled = false;
 }
 
 function pick(latlng) {
@@ -33,12 +30,6 @@ function pick(latlng) {
   select({ name: coords(lat, lng), lat, lng });
 }
 map.on("click", (e) => pick(e.latlng));
-
-function updateButtons() {
-  $("set").disabled = busy || !selected;
-  $("clear").disabled = busy;
-  $("save").disabled = !selected;
-}
 
 function item(place, onRemove) {
   const li = document.createElement("li");
@@ -100,74 +91,53 @@ $("search").onsubmit = async (e) => {
 
 // Saved places
 
-function loadSaved() {
-  try {
-    const places = JSON.parse(localStorage.getItem(STORE));
-    return Array.isArray(places) ? places : [];
-  } catch {
-    return [];
-  }
+async function loadSaved() {
+  return (await chrome.storage.local.get("saved")).saved ?? [];
 }
 
-function showSaved(places) {
-  localStorage.setItem(STORE, JSON.stringify(places));
-  const rows = places.map((p) => item(p, () => showSaved(loadSaved().filter((q) => q.lat !== p.lat || q.lng !== p.lng))));
+const samePlace = (a, b) => a.lat === b.lat && a.lng === b.lng;
+
+async function showSaved() {
+  const rows = (await loadSaved()).map((place) => item(place, () => changeSaved(place)));
   $("saved").replaceChildren(...(rows.length ? rows : [note("Nothing saved yet.")]));
 }
 
-$("save").onclick = () => {
-  const name = prompt("Name this place", selected.name)?.trim();
-  if (!name) return;
-  const others = loadSaved().filter((p) => p.lat !== selected.lat || p.lng !== selected.lng);
-  showSaved([...others, { ...selected, name }]);
+async function changeSaved(remove, add) {
+  const saved = (await loadSaved()).filter((place) => !samePlace(place, remove));
+  await chrome.storage.local.set({ saved: add ? [...saved, add] : saved });
+  await showSaved();
+}
+
+$("save").onsubmit = async (e) => {
+  e.preventDefault();
+  if (!selected) return;
+  await changeSaved(selected, { ...selected, name: $("name").value.trim() || selected.name });
+  $("name").value = "";
 };
 
-// iPhone
+// Location
 
-function showStatus(status) {
-  $("phone").classList.toggle("moved", Boolean(status.location));
-  $("phone").textContent = status.location
-    ? `iPhone moved to ${coords(...status.location)}`
-    : status.problem || "iPhone connected";
+function showStatus(location) {
+  $("status").classList.toggle("moved", Boolean(location));
+  $("status").textContent = location
+    ? `Websites see: ${coords(location.latitude, location.longitude)}`
+    : "Using your real location";
 }
 
-async function refresh() {
-  if (busy) return;
-  try {
-    const status = await (await fetch("/api/status")).json();
-    if (!busy) showStatus(status);
-  } catch {
-    if (!busy) showStatus({ problem: "The app has stopped. Start it again on your computer." });
-  }
-}
+$("set").onclick = async () => {
+  const location = { latitude: selected.lat, longitude: selected.lng };
+  await chrome.storage.local.set({ location });
+  showStatus(location);
+};
 
-async function send(button, working, options) {
-  const label = button.textContent;
-  busy = true;
-  button.textContent = working;
-  $("message").textContent = "";
-  updateButtons();
-  try {
-    const response = await fetch("/api/location", options);
-    const body = await response.json();
-    if (response.ok) showStatus(body);
-    else $("message").textContent = body.error || "That location isn't valid.";
-  } catch {
-    $("message").textContent = "The app has stopped. Start it again on your computer.";
-  }
-  busy = false;
-  button.textContent = label;
-  updateButtons();
-}
+$("clear").onclick = async () => {
+  await chrome.storage.local.remove("location");
+  showStatus(null);
+};
 
-$("set").onclick = () =>
-  send($("set"), "Moving… (the first time can take a minute)", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ latitude: selected.lat, longitude: selected.lng }),
-  });
-$("clear").onclick = () => send($("clear"), "Restoring…", { method: "DELETE" });
-
-showSaved(loadSaved());
-refresh();
-setInterval(refresh, 3000);
+chrome.storage.local.get("location").then(({ location }) => {
+  showStatus(location);
+  if (location) pick(L.latLng(location.latitude, location.longitude));
+  if (location) map.setView([location.latitude, location.longitude], 12);
+});
+showSaved();

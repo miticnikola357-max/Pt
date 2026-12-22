@@ -1,3 +1,0 @@
-pymobiledevice3>=11.81,<12
-fastapi>=0.115
-uvicorn>=0.30

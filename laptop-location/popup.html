@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Location Changer</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<aside>
+  <h1>Location Changer</h1>
+  <p id="status" class="status" role="status"></p>
+
+  <form id="search">
+    <label for="query">Search for a place or enter coordinates</label>
+    <div class="row">
+      <input id="query" autocomplete="off" placeholder="Eiffel Tower">
+      <button>Search</button>
+    </div>
+  </form>
+  <ul id="results"></ul>
+
+  <section>
+    <h2>Selected place</h2>
+    <p id="selected">Click the map to choose a place.</p>
+    <button id="set" class="primary" disabled>Change my location</button>
+    <button id="clear">Use my real location</button>
+  </section>
+
+  <section>
+    <h2>Saved places</h2>
+    <ul id="saved"></ul>
+    <form id="save" class="row">
+      <input id="name" autocomplete="off" aria-label="Name for the selected place" placeholder="Name this place">
+      <button>Save</button>
+    </form>
+  </section>
+</aside>
+<main id="map" aria-label="Map"></main>
+<script src="leaflet/leaflet.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
