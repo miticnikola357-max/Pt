@@ -10,8 +10,13 @@ const root = path.join(__dirname, "..");
 const REAL = { latitude: 10, longitude: 20 };
 
 (async () => {
-  const server = http.createServer((_, res) => {
+  const server = http.createServer((req, res) => {
     res.setHeader("Content-Type", "text/html");
+    if (req.url === "/rewrites") {
+      return res.end(`<script>setTimeout(() => {
+        document.open(); document.write("<p id=new>new page"); document.close();
+      })</script>`);
+    }
     // Asks at once, before the extension can have read its storage.
     res.end(`<script>
       window.seen = [];
@@ -71,6 +76,16 @@ const REAL = { latitude: 10, longitude: 20 };
       setTimeout(() => no(new Error("frame got no location")), 5000);
     }));
     assert.strictEqual(frame, 48.8584, "embedded frames");
+
+    const rewritten = await context.newPage();
+    await rewritten.goto(`${url}rewrites`);
+    await rewritten.waitForSelector("#new");
+    const found = await rewritten.evaluate(() => Promise.race([
+      new Promise((ok) => navigator.geolocation.getCurrentPosition((p) => ok(p.coords.latitude))),
+      new Promise((ok) => setTimeout(() => ok("no answer"), 3000)),
+    ]));
+    assert.strictEqual(found, 48.8584, "page that rewrites itself");
+    await rewritten.close();
 
     await popup.fill("#name", "Paris");
     await popup.click("#save button");

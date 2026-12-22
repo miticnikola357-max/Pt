@@ -44,7 +44,13 @@
     else watch.realId = real.watch(watch.success, watch.error, watch.options);
   }
 
-  document.addEventListener("location-changer:set", (event) => {
+  // Listeners on the document are lost if the page rewrites itself with document.open(), so the two
+  // scripts meet once on the document, then talk through an element that isn't part of the page.
+  const channel = document.createElement("i");
+  const connect = () =>
+    document.dispatchEvent(new MouseEvent("location-changer:connect", { relatedTarget: channel }));
+
+  channel.addEventListener("set", (event) => {
     place = JSON.parse(event.detail);
     markReady();
     // A page callback that throws must not stop the others.
@@ -80,5 +86,6 @@
     return status;
   };
 
-  document.dispatchEvent(new CustomEvent("location-changer:ask"));
+  document.addEventListener("location-changer:ready", connect);
+  connect();
 })();
