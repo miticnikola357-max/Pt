@@ -986,12 +986,12 @@ void main(){
   else if(m==3){ vec2 g=vU/vE.y; vec2 f=abs(fract(g)-.5),w=fwidth(g); float l=max(smoothstep(.5-.03-w.x,.5,f.x),smoothstep(.5-.03-w.y,.5,f.y)); c*=(1.-.30*l*clamp(1.4-max(w.x,w.y)*3.,0.,1.))*(.86+.24*hash(floor(g)))*(.85+.3*nz(vP.xz*.03).r); }
   else if(m==4){ n=normalize(n+vec3(0,.55,0)); c*=.75+.5*nz(vP.xz*.11+vP.y*.13).r; }
   else if(m==5){ // people in the stands: white kanduras, black abayas, shirts and caps; some of them wave
-    float gx=vU.x*1.5,fw=fwidth(gx),id=floor(gx),r=hash(vec2(id*1.37,vE.y+3.1)),r2=hash(vec2(id*2.11,vE.y+7.7)),r3=fract(r*17.3+r2*5.1),on=step(.12,r)*clamp(1.5-fw*1.3,.3,1.),aa=.02+fw*.6;
-    vec2 f=vec2(fract(gx)-.5-(r2-.5)*.20,vU.y-(r3-.5)*.10-.06*max(0.,sin(TIME*(4.+3.*r)+id*2.4))*step(.66,r2)); f.x/=.88+.22*r3; float ax=abs(f.x);
-    float wd=mix(.35,.085,smoothstep(.49,.67,f.y)),body=smoothstep(wd+aa,wd-aa,ax)*step(.02,f.y)*step(f.y,.74),hd=length((f-vec2(0.,.81))*vec2(1.,.80)),head=smoothstep(.135+aa,.135-aa,hd),veil=step(r,.56);
+    bool st=vE.z>.5; float gx=vU.x*1.5,fw=fwidth(gx),id=floor(gx),r=hash(vec2(id*1.37,vE.y+3.1)),r2=hash(vec2(id*2.11,vE.y+7.7)),r3=fract(r*17.3+r2*5.1),on=step(.12,r)*clamp(1.5-fw*1.3,.3,1.)*(st?step(.34,fract(r*31.7+r2*3.3)):1.),aa=.02+fw*.6;
+    vec2 f=vec2(fract(gx)-.5-(r2-.5)*.20,vU.y-(st?.80-.12*r2:0.)-(r3-.5)*.10-.06*max(0.,sin(TIME*(4.+3.*r)+id*2.4))*step(.66,r2)); f.x/=.88+.22*r3; float ax=abs(f.x);
+    float wd=mix(.35,.085,smoothstep(.49,.67,f.y)),robe=step(r,.56),lg=st&&f.y<.04?mix(smoothstep(.24+aa,.24-aa,ax)*smoothstep(.02,.05,ax),smoothstep(.31+aa,.31-aa,ax),robe):1.,body=smoothstep(wd+aa,wd-aa,ax)*lg*(st?1.:step(.02,f.y))*step(f.y,.74),hd=length((f-vec2(0.,.81))*vec2(1.,.80)),head=smoothstep(.135+aa,.135-aa,hd),veil=step(r,.56);
     vec3 k=r<.42?vec3(.70,.69,.66):r<.56?vec3(.018,.017,.020):pow(vec3(fract(r*7.1),fract(r*13.7)*.8,fract(r*23.3)),vec3(1.7))*.62+.03,skin=mix(vec3(.46,.27,.17),vec3(.17,.085,.05),r3),hair=r<.56?k:r3<.25?k.gbr:vec3(.025,.018,.014);
-    if(uX2.x>.5&&r>=.56) k=mix(vec3(dot(k,vec3(.3,.5,.2)))*vec3(1.,.97,.92),k,.45); float rd=sqrt(max(0.,1.-ax*ax/(wd*wd+.01))); k*=(.42+.58*rd)*(.55+.45*smoothstep(0.,.5,f.y))*(1.-.30*smoothstep(.035,.0,abs(ax-.21))*step(f.y,.5)); float face=smoothstep(.095+aa,.095-aa,length((f-vec2(0.,.785))*vec2(1.15,.80)));
-    c*=.55+.45*smoothstep(.5,.40,abs(fract(gx)-.5)); c=mix(c,hair*(.5+.5*rd),smoothstep(.17+aa,.17-aa,length((f-vec2(0.,.74))*vec2(1.,.72)))*veil*on); c=mix(c,k,body*on); c=mix(c,mix(hair,skin,face)*(.62+.38*smoothstep(.14,.0,length(f-vec2(-.03,.84)))),head*on); }
+    if(uX2.x>.5&&r>=.56) k=mix(vec3(dot(k,vec3(.3,.5,.2)))*vec3(1.,.97,.92),k,.45); if(st) c=vec3(1.); if(st&&robe<.5&&f.y<.06) k=mix(vec3(.035,.045,.075),vec3(.20,.17,.13),step(.6,r3)); if(st&&max(body,max(smoothstep(.17+aa,.17-aa,length((f-vec2(0.,.74))*vec2(1.,.72)))*veil,head))*on<.5) discard; float rd=sqrt(max(0.,1.-ax*ax/(wd*wd+.01))); k*=(.42+.58*rd)*(.55+.45*smoothstep(0.,.5,f.y))*(1.-.30*smoothstep(.035,.0,abs(ax-.21))*step(f.y,.5)); float face=smoothstep(.095+aa,.095-aa,length((f-vec2(0.,.785))*vec2(1.15,.80)));
+    c*=.55+.45*smoothstep(.5,.40,abs(fract(gx)-.5)); if(st) c=mix(k,hair,step(.66,f.y)); c=mix(c,hair*(.5+.5*rd),smoothstep(.17+aa,.17-aa,length((f-vec2(0.,.74))*vec2(1.,.72)))*veil*on); c=mix(c,k,body*on); c=mix(c,mix(hair,skin,face)*(.62+.38*smoothstep(.14,.0,length(f-vec2(-.03,.84)))),head*on); }
   if(m==10){ // precast panels with a palm-frond relief, like the city's underpasses
     vec2 f=vec2(fract(vU.x/3.6)-.5,vU.y); float w=fwidth(vU.x/3.6),q=clamp(1.3-w*6.,0.,1.),x=abs(f.x)*3.6,in1=smoothstep(1.55,1.62,f.y)*smoothstep(1.68,1.60,x),rib=abs(fract(f.y*1.25-x*.95)-.5)*2.,cut1=smoothstep(.34,.52,rib)*in1*smoothstep(.02,.10,x);
     float joint=smoothstep(.014+w,.004,.5-abs(f.x)),edge=smoothstep(.52,.34,rib)*smoothstep(.16,.34,rib)*in1; vec4 d=nz(vU*vec2(.05,.012)); c*=(1.-.30*cut1*q+.16*edge*q)*(1.-.45*joint*q)*(.80+.34*nz(vU*.07).r)*(1.-.35*smoothstep(.52,.80,d.g))*(.66+.34*smoothstep(1.,2.6,f.y)); }
@@ -1006,6 +1006,9 @@ void main(){
   else if(m==13){ // polished steel with windows in the shape of Arabic script, lit from inside after sunset
     vec3 t=texture(uAtlas,vU).rgb; float k=smoothstep(.68,.90,t.r); vec3 R=reflect(-V,n); float F=.60+.40*pow(1.-max(dot(n,V),0.),4.); vec3 L=light(vP,n,low),st=vec3(.80,.83,.88)*(env(R,1.1)*F+L*.14);
     vec3 gl=mix(vec3(.018,.02,.024)+env(R,2.)*.10,vec3(1.,.70,.34)*vE.y*.013,smoothstep(.15,.45,NIGHT)); o=vec4(film(haze(mix(st,gl,k),vP,1.)),1); return; }
+  else if(m==15){ // everyday cars: paint, glass and lamps under a clear coat
+    vec3 R=reflect(-V,n); float F=.05+.95*pow(1.-max(dot(n,V),0.),5.); vec3 s=far<150.?env(R,1.2):soft(sky(R))*(R.y<0.?.35:1.),H=normalize(V+uSun.xyz); s=mix(vec3(dot(s,vec3(.3,.55,.15))),s,.30+.70*NIGHT);
+    o=vec4(film(haze(c*light(vP,n,low)+(s*F+uSunC.rgb*sunlit(vP,n)*pow(max(dot(n,H),0.),420.)*.8*(1.-NIGHT))*vE.y/255.,vP,1.)),1); return; }
   else if(m==14){ // gold cladding with rings pressed into it
     vec2 q=vU*.42,f=fract(q)-.5; float w=fwidth(q.x)+fwidth(q.y),k=clamp(1.3-w*1.6,0.,1.),r=length(f),a=smoothstep(.05+w,.0,abs(r-.36))+smoothstep(.05+w,.0,abs(r-.20)); vec2 s=abs(fract(q*.25)-.5); float sm=smoothstep(.485-w*.25,.5,max(s.x,s.y))*k;
     vec3 R=reflect(-V,normalize(n+vec3(hash(floor(q*.25))-.5,0.,hash(floor(q*.25)+3.)-.5)*.05)); float F=.55+.45*pow(1.-max(dot(n,V),0.),4.); vec3 L=light(vP,n,low); c*=1.-.45*clamp(a,0.,1.)*k; o=vec4(film(haze(c*(L*.55+env(R,2.)*F*.75)*(1.-.5*sm),vP,1.)),1); return; }
@@ -1358,6 +1361,7 @@ function photoFormat() {
 }
 // Unpacks one picture into one layer of a layered texture. skip leaves out the largest sizes to save memory.
 async function photoLayer(tex, layer, name, skip) {
+  if (PHOTO.plain) return plainLayer(tex, layer, name);
   const B = await basis(), F = PHOTO.fmt, f = new B.KTX2File(await fileBytes(name));
   try {
     if (!f.isValid() || !f.startTranscoding()) throw new Error('cannot read ' + name); const n = f.getLevels();
@@ -1367,6 +1371,13 @@ async function photoLayer(tex, layer, name, skip) {
       if (F.raw) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, l - skip, 0, 0, layer, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, d); else gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, l - skip, 0, 0, layer, w, h, 1, F.gl, d);
     }
   } finally { f.close(); f.delete(); }
+}
+// Where a page refuses the decoder, the same photographs are read from plain pictures of half the size. The lower half of each holds its fourth channel.
+const canUnpack = () => { try { return !!new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])); } catch (e) { return false; } };
+async function plainLayer(tex, layer, name) {
+  const im = await picture(await fileBytes('plain/' + name.replace('.ktx2', '.jpg')), 'image/jpeg'), w = im.naturalWidth, h = im.naturalHeight / 2, c = document.createElement('canvas'); c.width = w; c.height = h * 2;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, w, h * 2).data, n = w * h * 4; for (let i = 3; i < n; i += 4) d[i] = d[n + i - 3];
+  gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, 0, n)); c.width = c.height = 0;
 }
 function layered(w, h, layers, skip, an) {
   const t = gl.createTexture(), T = gl.TEXTURE_2D_ARRAY; gl.activeTexture(gl.TEXTURE7); gl.bindTexture(T, t); w >>= skip; h >>= skip; gl.texStorage3D(T, floor(Math.log2(max(w, h))) + 1, PHOTO.fmt.gl, w, h, layers);
@@ -1388,13 +1399,13 @@ async function picture(bytes, type) { const url = URL.createObjectURL(new Blob([
 async function loadPhotos(id, tell = () => {}) {
   if (PHOTO.on && PHOTO.id === id) return true;
   try {
-    if (!PHOTO.fmt) PHOTO.fmt = photoFormat(); const skip = GFX.quality === 'low' || PHOTO.less || PHOTO.fmt.raw ? 1 : 0, big = !GFX.phone && !skip && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192 && !document.getElementById('tex/basis.wasm'), names = PHOTO_SETS[id];
+    PHOTO.plain = !canUnpack(); if (!PHOTO.fmt) PHOTO.fmt = PHOTO.plain ? { gl: gl.RGBA8, raw: true } : photoFormat(); const skip = GFX.quality === 'low' || PHOTO.less || PHOTO.fmt.raw ? 1 : 0, big = !GFX.phone && !skip && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192 && !document.getElementById('tex/basis.wasm'), names = PHOTO_SETS[id];
     if (PHOTO.gc && PHOTO.skip !== skip) { gl.deleteTexture(PHOTO.gc); gl.deleteTexture(PHOTO.gn); PHOTO.gc = PHOTO.gn = null; } PHOTO.skip = skip;
-    const first = !PHOTO.gc, all = names.length + (first ? GROUNDS * 2 : 0) + 2; let done = 0; const step = () => tell(++done / all), rest = () => new Promise(r => setTimeout(r)); tell(0); await basis(); step();
-    if (first) { const c = layered(1024, 1024, GROUNDS, skip, 12), n = layered(1024, 1024, GROUNDS, skip, 6); for (let i = 0; i < GROUNDS; i++) { const k = String(i).padStart(2, '0'); await photoLayer(c, i, `gc${k}.ktx2`, skip); step(); await photoLayer(n, i, `gn${k}.ktx2`, skip); step(); await rest(); } PHOTO.gc = c; PHOTO.gn = n; }
+    const first = !PHOTO.gc, all = names.length + (first ? GROUNDS * 2 : 0) + 2; let done = 0; const step = () => tell(++done / all), rest = () => new Promise(r => setTimeout(r)); tell(0); if (!PHOTO.plain) await basis(); step(); const finer = t => { if (PHOTO.plain) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); } };
+    if (first) { const c = layered(1024, 1024, GROUNDS, skip, 12), n = layered(1024, 1024, GROUNDS, skip, 6); for (let i = 0; i < GROUNDS; i++) { const k = String(i).padStart(2, '0'); await photoLayer(c, i, `gc${k}.ktx2`, skip); step(); await photoLayer(n, i, `gn${k}.ktx2`, skip); step(); await rest(); } finer(c); finer(n); PHOTO.gc = c; PHOTO.gn = n; }
     for (const k of ['fac', 'sky', 'ids']) if (PHOTO[k]) gl.deleteTexture(PHOTO[k]); PHOTO.on = false; PHOTO.sky = null; PHOTO.fac = layered(1024, 2048, names.length, skip, 8);
     PHOTO.info.fill(0); for (let i = 0; i < names.length; i++) { await photoLayer(PHOTO.fac, i, `f_${names[i]}.ktx2`, skip); const t = TILE[names[i]]; PHOTO.info.set([t[0], t[3], t[4], 0], i * 4); step(); await rest(); }
-    PHOTO.ids = await paneNumbers(names); PHOTO.sky = await skyPicture(id, big); step(); PHOTO.names = names; PHOTO.id = id; PHOTO.on = true; if (gl.getError() && gl.isContextLost()) throw new Error('graphics context lost');
+    finer(PHOTO.fac); PHOTO.ids = await paneNumbers(names); PHOTO.sky = await skyPicture(id, big); step(); PHOTO.names = names; PHOTO.id = id; PHOTO.on = true; if (gl.getError() && gl.isContextLost()) throw new Error('graphics context lost');
   } catch (e) { console.warn('Photographs not available:', e.message); PHOTO.on = false; PHOTO.why = e.message; }
   return PHOTO.on;
 }
@@ -1768,6 +1779,132 @@ function villaPhoto(W, x, y, z, rot, r, q) {
 }
 
 /* ============================================================
+   7b. EVERYDAY CARS, STREETS AND THE PEOPLE OUT WATCHING
+   Ordinary traffic beside the closed-off circuits. No real makes.
+   ============================================================ */
+/* Metres, nose forwards. cab: where the windscreen starts, the roof starts and ends, and the rear window ends, measured from the middle. top: half width of the roof. */
+const RIDES = {
+  saloon: { L: 4.88, w: .93, base: 2.86, r: .335, sill: .21, belt: .93, nose: .70, cowl: .99, tail: 1.06, cab: [1.12, .22, -1.02, -1.86], H: 1.46, top: .585, win: [-.22] },
+  suv: { L: 4.98, w: .985, base: 2.88, r: .40, sill: .33, belt: 1.14, nose: 1.00, cowl: 1.20, tail: 1.19, cab: [1.02, .30, -2.02, -2.40], H: 1.90, top: .70, win: [-.26, -1.22], clad: 1 },
+  hatch: { L: 4.18, w: .885, base: 2.58, r: .315, sill: .21, belt: .95, nose: .74, cowl: 1.02, tail: 1.04, cab: [1.02, .22, -1.34, -2.00], H: 1.50, top: .57, win: [-.24] },
+  van: { L: 5.25, w: .97, base: 3.15, r: .345, sill: .24, belt: 1.12, nose: .92, cowl: 1.20, tail: 1.14, cab: [1.78, .98, -2.38, -2.60], H: 1.97, top: .79, win: [.30, -1.05] },
+};
+const STREET_PAINTS = [[.93, .93, .92], [.93, .93, .92], [.92, .92, .90], [.93, .93, .92], [.68, .69, .70], [.70, .71, .72], [.27, .28, .30], [.30, .31, .33], [.09, .09, .10], [.10, .10, .11], [.75, .68, .56], [.52, .05, .07], [.10, .20, .42], [.40, .29, .21]];
+const INK = [.13, .13, .14], TINT = [.10, .12, .13], CHROME = [.80, .81, .83];
+
+// A smooth skin through rows of points, like sheet(), but neighbours share their corners: far fewer points for the graphics chip.
+function skinOf(g, rows, band) {
+  const R = rows.length, C = rows[0].length, N = []; for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) { const a = rows[max(i - 1, 0)][j], b = rows[min(i + 1, R - 1)][j], c = rows[i][max(j - 1, 0)], d = rows[i][min(j + 1, C - 1)], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - c[0], d[1] - c[1], d[2] - c[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = hypot(...n) || 1; N.push(n.map(q => q / l)); }
+  const done = new Map(); for (let i = 0; i < R - 1; i++) for (let j = 0; j < C - 1; j++) { const k = band(i, j, g), at = (a, b) => { const q = k * 1e4 + a * C + b; let v = done.get(q); if (v === undefined) { const p = rows[a][b], n = N[a * C + b]; done.set(q, v = g.v(p[0], p[1], p[2], n[0], n[1], n[2])); } return v; }; g.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)); }
+}
+function rideWheels(g, S, x) { // four wheels in dark arches, with five-spoke rims
+  const N = 12, r = S.r, dirs = Array.from({ length: N }, (_, i) => [cos(i / N * TAU), sin(i / N * TAU)]);
+  for (const s of [S.base / 2 + .06, -S.base / 2 + .06]) for (const f of [-1, 1]) {
+    const X = f * (x + .012), at = (d, q, X0) => [X0, r + d[1] * q, -s + d[0] * q], ring = (q0, q1, X0, low) => { const a = dirs.map(d => g.v(...at(d, q0, X0), f, 0, 0)), b = dirs.map(d => { const p = at(d, q1, X0); if (low) p[1] = max(p[1], S.sill + .02); return g.v(...p, f, 0, 0); }); for (let i = 0; i < N; i++) { const k = (i + 1) % N; if (!low || dirs[i][1] + dirs[k][1] > (S.sill - r) / r * 2 - .1) g.quad(a[i], a[k], b[k], b[i]); } };
+    g.mat(0, 1).col([.07, .07, .075]); ring(r * .5, r + .06, f * (x + .004), true); g.col([.16, .16, .165]); ring(r * .70, r, X);
+    { const o = dirs.map(d => g.v(...at(d, r, X), 0, d[1], d[0])), n = dirs.map(d => g.v(...at(d, r, X - f * .22), 0, d[1], d[0])); for (let i = 0; i < N; i++) if (dirs[i][1] < .55) { const k = (i + 1) % N; g.quad(o[i], o[k], n[k], n[i]); } }
+    const wedge = (a, b, X0) => { const p = [0, .5, 1].map(t => { const w = lerp(a, b, t); return [cos(w), sin(w)]; }); const c = g.v(X0, r, -s, f, 0, 0), q = p.map(d => g.v(...at(d, r * .71, X0), f, 0, 0)); g.tri(c, q[0], q[1]); g.tri(c, q[1], q[2]); };
+    g.mat(0, 1).col([.10, .10, .11]); for (let i = 0; i < 5; i++) wedge(i / 5 * TAU + .42, (i + 1) / 5 * TAU + .16, X + f * .001); g.mat(15, 200).col([.74, .75, .77]); for (let i = 0; i < 5; i++) wedge(i / 5 * TAU - .02, i / 5 * TAU + .60, X + f * .006);
+  }
+}
+function buildRide(kind, paint, { taxi = false, lit = false } = {}) {
+  if (kind === 'bus') return buildBus(lit); const S = RIDES[kind], g = new Geo(), h = S.L / 2, [c0, c1, c2, c3] = S.cab, mid = (a, b, k) => lerp(a, b, k), sm = (a, b, x) => smooth(a, b, x);
+  const half = s => S.w * (1 - .17 * pow(sm(h - .85, h, s), 1.6) - .09 * pow(sm(-h + .6, -h, s), 1.5)), belt = s => s > c0 ? lerp(S.belt, S.nose - .03, pow(clamp((s - c0) / (h - c0), 0, 1), 1.5)) : lerp(S.belt, S.tail - .06, clamp((c0 - s) / (c0 + h), 0, 1)), deck = s => s > c0 ? lerp(S.cowl, S.nose, pow(clamp((s - c0) / (h - c0), 0, 1), 1.7)) : s < c3 ? lerp(S.tail, S.tail - .05, clamp((c3 - s) / (h + c3), 0, 1)) : lerp(S.cowl, S.tail, (c0 - s) / (c0 - c3)), sill = s => S.sill + .07 * sm(h - .5, h, s) + .09 * sm(-h + .5, -h, s);
+  // lower body
+  const skinAt = (s, j) => { const w = half(s), y0 = sill(s), b = belt(s), d = deck(s); return [[w * .925, y0], [w * .985, lerp(y0, b, .28)], [w, lerp(y0, b, .62)], [w * .972, b - .035], [w * .915, max(b + .015, min(d, b + .05))], [w * .60, d], [0, d + .018]][j]; };
+  const st = [h, h - .035, h - .14, h - .42, (h + c0) / 2 - .1, c0 + .05, c0 - .5, 0, c3 + .4, c3 - .02, (c3 - h) / 2 - .02, -h + .22, -h + .05, -h].filter((s, i, a) => !i || a[i - 1] - s > .015), rows = st.map(s => { const o = []; for (let j = 0; j <= 12; j++) { const k = j < 7 ? j : 12 - j, p = skinAt(s, k); o.push([j < 6 ? -p[0] : p[0], p[1] - (s === h ? .05 * (k > 3 ? 1 : 0) : 0), -s]); } return o; });
+  skinOf(g, rows, (i, j) => { const low = S.clad && (j === 0 || j === 11); g.mat(low ? 0 : 15, low ? 1 : 255).col(low ? INK : paint); return low ? 1 : 0; });
+  for (const [i, n] of [[0, -1], [rows.length - 1, 1]]) { const R = rows[i]; for (let j = 0; j < 6; j++) { const low = j === 0; g.mat(low ? 0 : 15, low ? 1 : 255).col(low ? INK : paint); strip(g, R[j], R[12 - j], R[11 - j], R[j + 1], [0, n > 0 ? .05 : .12, n]); } }
+  g.mat(0, 1).col([.03, .03, .03]); strip(g, [-S.w * .8, S.sill - .02, -h + .3], [S.w * .8, S.sill - .02, -h + .3], [S.w * .8, S.sill - .02, h - .3], [-S.w * .8, S.sill - .02, h - .3], [0, -1, 0]);
+  // cabin
+  const roofC = taxi ? [.66, .04, .06] : paint, yTop = s => S.H - .035 * pow(clamp(abs((s - (c1 + c2) / 2) / ((c1 - c2) / 2)), 0, 1), 2), cabAt = (s, full) => { const w = half(s) * .905, b = deck(s) - .02, y = full ? yTop(s) : b + .012, t = full ? S.top : w * .955; return [[w, b], full ? [lerp(w, t, .84), lerp(b, y, .87)] : [w, b], [t, full ? y - .035 : b + .01], [t * .55, full ? y - .004 : b + .012], [0, y + (full ? .006 : .004)]]; };
+  const cs = [[c0, 0], [c1, 1], [(c1 + c2) / 2, 1], [c2, 1], [c3, 0]], cr = cs.map(([s, f]) => { const q = cabAt(s, f), o = []; for (let j = 0; j <= 8; j++) { const p = q[j < 5 ? j : 8 - j]; o.push([j < 4 ? -p[0] : p[0], p[1], -s]); } return o; });
+  skinOf(g, cr, (i, j) => { const low = j < 1 || j > 6; g.mat(15, 255).col(low ? paint : roofC); return low ? 1 : 0; });
+  // glass, laid a finger's width over the body
+  const pane = (a, b, c, d, e = .014) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], k = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; let n = [u[1] * k[2] - u[2] * k[1], u[2] * k[0] - u[0] * k[2], u[0] * k[1] - u[1] * k[0]]; const l = hypot(...n) || 1; n = n.map(q => q / l); if (n[1] < -.02) n = n.map(q => -q); const o = p => [p[0] + n[0] * e, p[1] + n[1] * e, p[2] + n[2] * e]; strip(g, o(a), o(b), o(c), o(d), n); };
+  g.mat(15, 255).col(TINT);
+  for (const [A, B, k0, k1] of [[cr[0], cr[1], .05, .955], [cr[4], cr[3], .06, .93]]) { const P = (j, t) => { const a = A[j], b = B[j], q = [0, 1, 2].map(i => lerp(a[i], b[i], t)); if (j === 2 || j === 6) q[0] *= .955; return q; }; for (const [j, k] of [[2, 3], [3, 4], [4, 5], [5, 6]]) pane(P(j, k0), P(k, k0), P(k, k1), P(j, k1)); }
+  for (const f of [-1, 1]) { const E = (s, v) => { const a = half(s) * .905, b = deck(s) - .02, t = lerp(a, S.top, .84), y = lerp(b, yTop(clamp(s, c2, c1)), .87); return [f * lerp(a, t, v), lerp(b, y, v), -s]; }, side = (a0, a1, b1, b0) => { const p = [E(a0, .09), E(a1, .09), E(b1, .97), E(b0, .97)]; g.mat(15, 255).col(TINT); const n = [f * .93, .36, 0]; strip(g, ...p.map(q => [q[0] + f * .012, q[1] + .004, q[2]]), n); }; const cut = [...S.win]; let s0 = c0 - .22, t0 = c1 - .05; for (const s of cut) { side(s0, s + .035, s + .035, t0); s0 = t0 = s - .035; } const e = c3 + (c2 - c3) * .30 + .06; if (s0 - e > .1) side(s0, e, c2 + .04, t0);
+    // door gaps, handles and mirrors
+    g.mat(0, 1).col([.05, .05, .055]); for (const s of [c0 - .30, ...S.win.slice(0, 1), S.win[0] - .92]) { const q = [1, 2, 3].map(j => skinAt(s, j)); for (let k = 0; k < 2; k++) strip(g, [f * (q[k][0] + .005), q[k][1], -s - .007], [f * (q[k][0] + .005), q[k][1], -s + .007], [f * (q[k + 1][0] + .005), q[k + 1][1], -s + .007], [f * (q[k + 1][0] + .005), q[k + 1][1], -s - .007], [f, 0, 0]); }
+    g.mat(15, 255).col(paint); const m = c0 - .40, mx = half(m) * .915 + .13; box(g, f * mx, belt(m) + .02, -m, .22, .14, .11); under(g, f * mx, belt(m) + .02, -m, .22, .11);
+    // lamps that wrap round the corners
+    const y1 = S.nose - .075, y0 = y1 - (S.clad ? .17 : .125), nf = half(h), e2 = h - .34, z = -h - .012; g.mat(lit ? 1 : 15, lit ? 170 : 255, 40).col(lit ? [1, .97, .88] : [.52, .54, .57]); strip(g, [f * nf * .56, y0 + .02, z], [f * nf * .985, y0, z + .02], [f * nf * .985, y1, z + .02], [f * nf * .56, y1 - .01, z], [0, .1, -1]); strip(g, [f * (nf * .985), y0, z + .02], [f * (half(e2) + .008), y0 + .05, -e2], [f * (half(e2) + .008), y1 + .035, -e2], [f * (nf * .985), y1, z + .02], [f * .8, .1, -.6]);
+    const t1 = S.tail - .10, tt = t1 - (S.clad ? .34 : .17), nb = half(-h), e3 = -h + .26; g.mat(lit ? 1 : 15, lit ? 90 : 255, 60).col([.72, .03, .03]); strip(g, [f * nb * .52, tt + .02, h + .012], [f * nb * .985, tt, h - .01], [f * nb * .985, t1, h - .01], [f * nb * .52, t1 - .01, h + .012], [0, .1, 1]); strip(g, [f * nb * .985, tt, h - .01], [f * (half(e3) + .008), tt + .03, -e3], [f * (half(e3) + .008), t1 + .01, -e3], [f * nb * .985, t1, h - .01], [f * .85, .1, .5]);
+  }
+  // grille, air intake and number plates
+  const nf = half(h), z = -h - .010; g.mat(0, 1).col([.06, .06, .065]); strip(g, [-nf * .50, S.nose - .30, z], [nf * .50, S.nose - .30, z], [nf * .54, S.nose - .09, z], [-nf * .54, S.nose - .09, z], [0, 0, -1]); strip(g, [-nf * .80, S.sill + .10, z], [nf * .80, S.sill + .10, z], [nf * .74, S.sill + .21, z], [-nf * .74, S.sill + .21, z], [0, 0, -1]);
+  g.mat(15, 160).col(CHROME); strip(g, [-nf * .55, S.nose - .095, z - .006], [nf * .55, S.nose - .095, z - .006], [nf * .55, S.nose - .070, z - .006], [-nf * .55, S.nose - .070, z - .006], [0, .3, -1]);
+  g.mat(0, 1).col([.90, .90, .89]); strip(g, [-.26, S.sill + .22, z - .01], [.26, S.sill + .22, z - .01], [.26, S.sill + .33, z - .01], [-.26, S.sill + .33, z - .01], [0, 0, -1]); const yb = S.clad ? S.sill + .34 : S.tail - .32; strip(g, [-.26, yb, h + .016], [.26, yb, h + .016], [.26, yb + .11, h + .016], [-.26, yb + .11, h + .016], [0, 0, 1]);
+  if (taxi) { g.mat(lit ? 1 : 15, lit ? 90 : 120, 60).col([.98, .80, .22]); box(g, 0, S.H - .01, .25, .62, .17, .20); }
+  if (S.clad) { g.mat(0, 1).col(INK); for (const f of [-1, 1]) box(g, f * S.top * .92, S.H - .03, .85, .05, .05, 1.9); }
+  rideWheels(g, S, S.w * .985); g.size = [S.L, S.w * 2]; g.lamps = [S.w * .72, S.nose - .13, h, S.tail - .20]; return g;
+}
+function buildBus(lit) { // a city bus in white and red
+  const g = new Geo(), h = 5.95, W = 1.25, H = 3.08, white = [.92, .92, .91], red = [.70, .05, .07], S = { base: 6.1, r: .48, sill: .34 };
+  const col = [[W * .97, .34], [W, .50], [W, 1.12], [W, 2.62], [W * .95, 2.92], [W * .72, 3.05], [0, H]], st = [[h, .90], [h - .10, .965], [h - .45, 1], [h - 2.2, 1], [-h + 2.2, 1], [-h + .35, 1], [-h + .06, .975], [-h, .93]];
+  const rows = st.map(([s, k]) => { const o = []; for (let j = 0; j <= 12; j++) { const p = col[j < 7 ? j : 12 - j]; o.push([(j < 6 ? -1 : 1) * p[0] * k, p[1] - (k < 1 && j > 3 && j < 9 ? (1 - k) * .8 : 0), -s]); } return o; }), paint = j => { const k = j < 6 ? j : 11 - j; return k < 2 ? red : white; };
+  skinOf(g, rows, (i, j) => { g.mat(15, 230).col(paint(j)); return paint(j) === red ? 1 : 0; }); for (const [i, n] of [[0, -1], [rows.length - 1, 1]]) { const R = rows[i]; for (let j = 0; j < 6; j++) { g.mat(15, 230).col(paint(j)); strip(g, R[j], R[12 - j], R[11 - j], R[j + 1], [0, 0, n]); } }
+  for (const f of [-1, 1]) for (let k = 0; k < 7; k++) { const a = h - .62 - k * 1.58, b = a - 1.50, x = f * (W + .012); if (b < -h + .2) break; g.mat(15, 255).col(TINT); strip(g, [x, 1.22, -a], [x, 1.22, -b], [x, 2.50, -b], [x, 2.50, -a], [f, 0, 0]); }
+  g.mat(15, 255).col(TINT); const zf = -h - .012, zb = h + .012; strip(g, [-W * .86, 1.02, zf], [W * .86, 1.02, zf], [W * .84, 2.52, zf], [-W * .84, 2.52, zf], [0, .05, -1]); strip(g, [-W * .74, 1.60, zb], [W * .74, 1.60, zb], [W * .74, 2.46, zb], [-W * .74, 2.46, zb], [0, .05, 1]);
+  g.mat(1, 90, 60).col([1, .62, .12]); strip(g, [-W * .62, 2.60, zf], [W * .62, 2.60, zf], [W * .62, 2.80, zf], [-W * .62, 2.80, zf], [0, 0, -1]);
+  for (const f of [-1, 1]) { g.mat(lit ? 1 : 15, lit ? 170 : 255, 40).col([.95, .94, .88]); strip(g, [f * W * .52, .62, zf], [f * W * .84, .62, zf], [f * W * .84, .80, zf], [f * W * .52, .80, zf], [0, 0, -1]); g.mat(lit ? 1 : 15, lit ? 90 : 255, 60).col([.72, .03, .03]); strip(g, [f * W * .72, .80, zb], [f * W * .88, .80, zb], [f * W * .88, 1.25, zb], [f * W * .72, 1.25, zb], [0, 0, 1]); }
+  g.mat(0, 1).col([.90, .90, .89]); for (const [z, n] of [[zf, -1], [zb, 1]]) strip(g, [-.26, .48, z], [.26, .48, z], [.26, .59, z], [-.26, .59, z], [0, 0, n]);
+  g.mat(15, 120).col([.85, .85, .84]); box(g, 0, H - .03, 1.2, 1.5, .26, 2.6); rideWheels(g, S, W * .985); g.size = [h * 2, W * 2]; g.lamps = [W * .68, .71, h, 1.0]; return g;
+}
+// Copies a finished model into a larger mesh, turned and moved.
+function stamp(g, m, x, y, z, hd) {
+  const c = cos(hd), s = sin(hd), n0 = g.n; for (let i = 0; i < m.n; i++) { const a = i * 8, b = i * 32, X = m.f[a], Z = m.f[a + 2], p = m.i8[b + 12] / 127, q = m.i8[b + 14] / 127, u = m.u8; g.R = u[b + 16]; g.G = u[b + 17]; g.B = u[b + 18]; g.mat(u[b + 28], u[b + 29], u[b + 30], u[b + 31]); g.v(x + X * c - Z * s, y + m.f[a + 1], z + X * s + Z * c, p * c - q * s, m.i8[b + 13] / 127, p * s + q * c, m.f[a + 5], m.f[a + 6]); }
+  for (let i = 0; i < m.m; i += 3) g.tri(n0 + m.ix[i], n0 + m.ix[i + 1], n0 + m.ix[i + 2]);
+}
+const GARAGE = new Map(); // finished models, kept for every circuit
+function ride(kind, colour, o = {}) { const k = kind + colour + (o.taxi ? 't' : '') + (o.lit ? 'l' : ''); let m = GARAGE.get(k); if (!m) GARAGE.set(k, m = buildRide(kind, STREET_PAINTS[colour] || [.90, .86, .74], o)); return m; }
+function anyRide(r, lit = false) { const k = r(); if (k < .13) return ride('saloon', 99, { taxi: true, lit }); return ride(k < .47 ? 'suv' : k < .76 ? 'saloon' : k < .92 ? 'hatch' : 'van', floor(r() * STREET_PAINTS.length), { lit }); }
+function park(W, x, y, z, hd, m = anyRide(W.r)) { stamp(W.g('c', x, z), m, x, y, z, hd); W.parked.push([x, y, z, hd, m.size[0], m.size[1]]); }
+
+/* ---- streets ---- */
+// A straight line on the map: along(s, d, h) is the point s metres from A and d metres to the right of the line.
+function lineOf(W, A, B, y) { const L = hypot(B[0] - A[0], B[1] - A[1]), u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L], n = [-u[1], u[0]]; return { A, B, L, u, n, y, hd: atan2(u[0], -u[1]), at: (s, d, h = 0) => [A[0] + u[0] * s + n[0] * d, y + h, A[1] + u[1] * s + n[1] * d] }; }
+// An ordinary street beside the circuit: asphalt, kerbs, pavements, palms and parked cars. It stops wherever the racing track is in the way.
+function avenue(W, A, B, { hw = 5.6, lanes = 2, off = 0, bays = [-1, 1], fill = .6, walk = [3, 3], trees = 0, lamps = 0, folk = 0, stone = [.70, .67, .61] } = {}) {
+  const l = lineOf(W, A, B, W.G + .03), { L, n, hd } = l, r = W.rt, P = (s, d, h) => l.at(s, d + off, h), open = s => { const p = P(s, 0); return W.clear(p[0], p[2]) > hw + 3; };
+  for (let s = 0; s < L - 1; s += 12) { const e = min(L, s + 12), m = P((s + e) / 2, 0); if (!open(s) || !open(e)) continue; const g = W.g('r', m[0], m[2]).col([.7, 0, 0]).mat(round(hw * 20), 0, 0, lanes); strip(g, P(s, -hw), P(e, -hw), P(e, hw), P(s, hw), [0, 1, 0], [[-hw, s + 9e3], [-hw, e + 9e3], [hw, e + 9e3], [hw, s + 9e3]]);
+    const w = W.g('w', m[0], m[2]); for (const f of [-1, 1]) { const b = walk[f < 0 ? 0 : 1]; if (b === null) continue; const d0 = f * hw, d1 = f * (hw + .26), d2 = f * (hw + b), S = [[s, d0], [e, d0]]; w.mat(0).col([.72, .71, .68]); strip(w, P(s, d0, -.02), P(e, d0, -.02), P(e, d0, .14), P(s, d0, .14), [-n[0] * f, 0, -n[1] * f], [[s, 0], [e, 0], [e, .16], [s, .16]]); strip(w, P(s, d0, .14), P(e, d0, .14), P(e, d1, .14), P(s, d1, .14), [0, 1, 0]);
+      if (b > .3) { w.mat(3, 2).col(stone); strip(w, P(s, d1, .135), P(e, d1, .135), P(e, d2, .135), P(s, d2, .135), [0, 1, 0], [[s, 0], [e, 0], [e, b], [s, b]]); w.mat(0).col([.62, .61, .58]); strip(w, P(s, d2, -.2), P(e, d2, -.2), P(e, d2, .135), P(s, d2, .135), [n[0] * f, 0, n[1] * f], [[s, 0], [e, 0], [e, .3], [s, .3]]); } } }
+  for (const f of bays) for (let s = 9 + r() * 6; s < L - 9; s += 6 + r() * .9) { if (r() > fill || !open(s - 4) || !open(s + 4)) continue; const p = P(s, f * (hw - 1.12)); park(W, p[0], l.y, p[2], hd + (f < 0 ? PI : 0) + (r() - .5) * .03, anyRide(r)); }
+  // people strolling past the shops
+  if (folk) for (const f of [-1, 1]) if (walk[f < 0 ? 0 : 1] > 2) for (let s = 5; s < L - 6; s += 3.4) for (const k of [0, 1]) { if (r() > folk || !open(s)) continue; const d = f * (hw + .95 + k * .85), a = P(s, d, .135), b = P(s + 2, d, .135), u = floor(r() * 400) * .667, h = 1.86; strip(W.g('k', a[0], a[2]).mat(5, floor(r() * 180), 1), a, b, [b[0], b[1] + h, b[2]], [a[0], a[1] + h, a[2]], [-n[0] * f * .8, .6, -n[1] * f * .8], [[u, 0], [u + 2, 0], [u + 2, h], [u, h]]); }
+  if (trees) for (const f of [-1, 1]) for (let s = 6 + r() * 6; s < L; s += trees) { const p = P(s, f * (hw + 1.35)); if (walk[f < 0 ? 0 : 1] > 2 && W.clear(p[0], p[2]) > 4 && W.blocks.every(b => hypot(b[0] - p[0], b[1] - p[2]) > b[2] * .8 + 1.5)) palmTree(W.g('w', p[0], p[2]), p[0], W.G - .1, p[2], 6.4 + r() * 2.2, r); }
+  if (lamps) for (let s = 20; s < L; s += lamps) { const f = floor(s / lamps) % 2 ? 1 : -1, p = P(s, f * (hw + .7)); if (open(s)) lampPost(W.g('w', p[0], p[2]), p[0], W.G, p[2], hd, f, 8.2, 2.6, W, [1, .80, .55], 19, .5); }
+}
+// Traffic runs up one side, turns round and comes back down the other. d: how far each side is from the middle.
+function traffic(W, A, B, d, n, v, { bus = 0, y = W.G + .04, slow = 7 } = {}) {
+  const l = lineOf(W, A, B, y), r = W.rt, arc = PI * d, time = 2 * l.L / v + 2 * arc / slow; let used = 0; const gap = time / n;
+  for (let k = 0; k < n; k++) { if (r() < .10) continue; const m = r() < bus ? ride('bus', 0, { lit: W.dark }) : anyRide(r, W.dark); W.flow.push({ m, l, d, v, slow, arc, time, off: k * gap + (r() - .5) * gap * .55 }); used++; } return used;
+}
+function flowAt(f, t) { // where one car of the traffic is now
+  const { l, d, v, slow, arc } = f, ta = l.L / v, tb = arc / slow; let q = mod(t + f.off, f.time), back = q >= ta + tb; if (back) q -= ta + tb; const s = back ? -1 : 1, w = l.hd + (back ? PI : 0);
+  if (q < ta) { const p = l.at(back ? l.L - q * v : q * v, d * s); return [p[0], p[2], w]; } const a = (q - ta) / tb * PI, c = back ? l.A : l.B; return [c[0] + s * (l.n[0] * cos(a) + l.u[0] * sin(a)) * d, c[1] + s * (l.n[1] * cos(a) + l.u[1] * sin(a)) * d, w - a];
+}
+// The open end of a dual carriageway: a half ring of asphalt where the traffic turns round.
+function turnround(W, A, B, d, hw, lanes) { const l = lineOf(W, A, B, W.G + .025), N = 18, R = d, P = (a, q) => [B[0] + (l.n[0] * cos(a) + l.u[0] * sin(a)) * q, l.y, B[1] + (l.n[1] * cos(a) + l.u[1] * sin(a)) * q]; for (let i = 0; i < N; i++) { const a = i / N * PI, b = (i + 1) / N * PI, g = W.g('r', B[0], B[1]).col([.7, 0, 0]).mat(min(250, round(hw * 20)), 0, 0, lanes), s = 9e3 + a * R, e = 9e3 + b * R; strip(g, P(a, R - hw), P(b, R - hw), P(b, R + hw), P(a, R + hw), [0, 1, 0], [[-hw, s], [-hw, e], [hw, e], [hw, s]]); } }
+// Cars left beside the circuit itself, wherever there is room behind the wall.
+function parkAlong(W, from, to, sd, off, fill = .6) { const { T } = W, r = W.rt; for (let s = from; s < to; s += 6.4 + r()) { const i = round(mod(s, T.L) / T.ds) % T.N; if (r() > fill || (T.flag[i] & 7) || abs(T.k[i]) > .006) continue; const p = W.p(i, sd * ((sd > 0 ? T.wr[i] : T.wl[i]) + off)); if (W.free(p[0], p[2], i) < 2.4) continue; park(W, p[0], W.G + .02, p[2], T.hd[i] + (sd < 0 ? PI : 0), anyRide(r)); W.blocks.push([p[0], p[2], 2.2]); } }
+/* ---- drawing the traffic ---- */
+const FLOWM = new Float32Array(16);
+function drawFlow(W, P, t) {
+  if (!W.flow.length) return; const p = PROG.world; gl.useProgram(p.p); for (const f of W.flow) { const [x, z, h] = f.now = flowAt(f, t), far = hypot(x - cam.x, z - cam.z); f.far = far; f.on = false; if (far > (GFX.quality === 'low' ? 380 : 900) || !seen(P, [x - 6, f.l.y, z - 6], [x + 6, f.l.y + 3.2, z + 6])) continue; f.on = true;
+    const c = cos(h), s = sin(h), M = FLOWM; M[0] = c; M[1] = 0; M[2] = s; M[3] = 0; M[4] = 0; M[5] = 1; M[6] = 0; M[7] = 0; M[8] = -s; M[9] = 0; M[10] = c; M[11] = 0; M[12] = x; M[13] = f.l.y; M[14] = z; M[15] = 1; let u = W.rides.get(f.m); if (!u) W.rides.set(f.m, u = f.m.upload()); gl.uniformMatrix4fv(p.u.uM, false, M); gl.bindVertexArray(u.vao); gl.drawElements(gl.TRIANGLES, u.m, gl.UNSIGNED_INT, 0); GFX.draws++; GFX.tris += u.m / 3; }
+  gl.uniformMatrix4fv(p.u.uM, false, GFX.I || (GFX.I = M4.id()));
+}
+function flowFx(W) { // soft shadow under every ordinary car, and the glow of the lamps after sunset
+  const under1 = (x, y, z, h, L, w, k) => { const fx = sin(h) * L, fz = -cos(h) * L, rx = cos(h) * w, rz = sin(h) * w; quadFx([x - fx - rx, y, z - fz - rz, x - fx + rx, y, z - fz + rz, x + fx + rx, y, z + fz + rz, x + fx - rx, y, z + fz - rz], [0, 0, 0, k], UVB); };
+  for (const [x, y, z, h, L, w] of W.parked) { const d = hypot(x - cam.x, z - cam.z); if (d < 120) under1(x, y + .02, z, h, L * .53, w * .60, 225 * clamp((120 - d) / 30, 0, 1)); }
+  for (const f of W.flow) { if (!f.on) continue; const [x, z, h] = f.now, y = f.l.y, d = f.far, S = f.m.size; if (d < 160) under1(x, y + .02, z, h, S[0] * .53, S[1] * .60, 225 * clamp((160 - d) / 40, 0, 1));
+    if (W.dark && d < 520) { const fx = sin(h), fz = -cos(h), rx = cos(h), rz = sin(h), front = (cam.x - x) * fx + (cam.z - z) * fz > 0, A = f.m.lamps, k = clamp((d - 5) / 60, 0, 1), e = front ? A[2] + .15 : -A[2] - .15, fade = clamp((520 - d) / 120, 0, 1); for (const s of [-1, 1]) { const px = x + fx * e + rx * s * A[0], pz = z + fz * e + rz * s * A[0], py = y + (front ? A[1] : A[3]); if (front) sprite(px, py, pz, .16 + k * .62, .30 * fade, .285 * fade, .25 * fade, 0); else sprite(px, py, pz, .13 + k * .30, .17 * fade, .012 * fade, .008 * fade, 0); } } }
+}
+
+/* ============================================================
    7. WORLD: shared pieces
    ============================================================ */
 const sunDir = (el, az) => [sin(az * RAD) * cos(el * RAD), sin(el * RAD), -cos(az * RAD) * cos(el * RAD)];
@@ -1782,7 +1919,7 @@ const MOODS = {
 
 class World {
   constructor(id, T) {
-    this.id = id; this.T = T; this.def = T.def; this.photo = PHOTO.on && PHOTO.id === id; this.mood = this.photo ? { ...MOODS[id], ...DAYLIGHT[id], photoSky: SKIES[id] } : MOODS[id]; this.recent = []; this.stands = 0; this.G = T.def.ground; this.map = new Map(); this.lights = []; this.glows = []; this.blocks = []; this.dyn = []; this.jets = []; PALMS.list = this.palms = []; this.seed = World.count = (World.count || 0) + 1; this.r = rng(id.length * 971 + 5); this.dark = this.mood.night > .3;
+    this.id = id; this.T = T; this.def = T.def; this.photo = PHOTO.on && PHOTO.id === id; this.mood = this.photo ? { ...MOODS[id], ...DAYLIGHT[id], photoSky: SKIES[id] } : MOODS[id]; this.recent = []; this.stands = 0; this.G = T.def.ground; this.map = new Map(); this.lights = []; this.glows = []; this.blocks = []; this.parked = []; this.flow = []; this.rides = new Map(); this.rt = rng(4177); this.dyn = []; this.jets = []; PALMS.list = this.palms = []; this.seed = World.count = (World.count || 0) + 1; this.r = rng(id.length * 971 + 5); this.dark = this.mood.night > .3;
     buildRoad(this); LAND[id](this); furniture(this);
     this.chunks = []; for (const g of this.map.values()) if (g.m) { const c = g.upload(); c.kind = g.kind; this.chunks.push(c); }
     this.stats = { palms: this.palms.length, verts: this.chunks.reduce((a, c) => a + c.n, 0), tris: this.chunks.reduce((a, c) => a + c.m / 3, 0), chunks: this.chunks.length }; this.map = null;
@@ -1812,7 +1949,7 @@ class World {
   }
   // metres to the nearest edge of the track, buildings ignored
   clear(x, z) { const T = this.T; let m = 1e9; for (let i = 0; i < T.N; i += 2) { const d = hypot(T.x[i] - x, T.z[i] - z) - max(T.wl[i], T.wr[i]); if (d < m) m = d; } return m; }
-  dispose() { for (const c of this.chunks) c.free(); for (const d of this.dyn) d.mesh.free(); if (this.halo) this.halo.free(); gl.deleteTexture(this.lm); if (this.dep) gl.deleteTexture(this.dep); if (this.shadow) gl.deleteTexture(this.shadow); }
+  dispose() { for (const c of this.chunks) c.free(); for (const d of this.dyn) d.mesh.free(); for (const m of this.rides.values()) m.free(); if (this.halo) this.halo.free(); gl.deleteTexture(this.lm); if (this.dep) gl.deleteTexture(this.dep); if (this.shadow) gl.deleteTexture(this.shadow); }
 }
 const strip = (g, a, b, c, d, n, uv) => { const i = [a, b, c, d].map((p, k) => g.v(p[0], p[1], p[2], n[0], n[1], n[2], uv ? uv[k][0] : 0, uv ? uv[k][1] : 0)); g.quad(...i); };
 
@@ -2012,6 +2149,9 @@ const LAND = {
     for (let k = 0; k < 74; k++) { const m = k < 40, x = m ? -1150 + r() * 700 : -350 + r() * 1900, z = 1190 + r() * 420, h = m ? 110 + r() * 190 : 40 + r() * 130; if (abs(x - 640) < 120 && z < 1300) continue; tower(W, x, z, { w: 30 + r() * 16, h, st: floor(r() * 3), col: [.72, .75, .78], crown: ['', 'spire', 'fin', 'dome'][floor(r() * 4)], type: ['box', 'step', 'taper'][floor(r() * 3)] }); }
     burj(W, 1500, 1800, 1.15);
     palmsAlong(W, 0, T.N, 17, 2.4);
+    // The street in front of the shops, and the road back to the mainland
+    avenue(W, [39.5, 700], [39.5, 92], { trees: 21, lamps: 44, fill: .66, folk: .30 }); traffic(W, [39.5, 696], [39.5, 98], 1.75, 15, 12, { bus: .10, slow: 4 });
+    for (const s of [-1, 1]) avenue(W, [-26, 1500], [-26, 652], { hw: 3.9, off: s * 12, lanes: 2, bays: [], walk: s < 0 ? [2.6, .3] : [.3, 2.6], trees: 24, lamps: 44 }); turnround(W, [-26, 1500], [-26, 652], 12, 3.9, 2); traffic(W, [-26, 1500], [-26, 652], 10.1, 26, 21, { bus: .05 }); traffic(W, [-26, 1500], [-26, 652], 13.9, 22, 18, { bus: .12 });
     gantry(W, T.nearest(0, 215), ['sPalm', 'sCrescent']); gantry(W, T.nearest(-545, 295 * -1), ['sFronds']); gantry(W, T.nearest(-50, 440), ['sPalm']);
   },
 
@@ -2048,6 +2188,9 @@ const LAND = {
     for (let i = 0; i < T.N; i += 9) { if (T.flag[i] & 3) continue; const s = i % 2 ? 1 : -1, p = W.p(i, s * (T.hw[i] + 9)); W.light(p[0], p[2], 13 + r() * 7, (W.photo ? [[1, .70, .40], [1, .84, .66], [.84, .92, 1], [1, .60, .32]] : [[1, .30, .60], [.25, .75, 1], [1, .62, .28], [.55, .40, 1]])[floor(r() * 4)], .42); if (W.photo) for (const e of [18, 31]) { const q = W.p(i, s * (T.hw[i] + e)); if (W.free(q[0], q[2], i) > 4) W.light(q[0], q[2], 15 + r() * 5, [[1, .74, .46], [1, .86, .70], [.86, .92, 1]][floor(r() * 3)], .40); } }
     palmsAlong(W, 0, T.N, 19, 2.3); for (let x = -600; x < 620; x += 17) for (const [f, s] of [[S, 1], [N, -1]]) { const z = f(x) + s * 6; if (W.free(x, z) > 1.4) { palmTree(gd(x, z), x, G - .2, z, 6.5 + r() * 2, r); W.light(x, z, 6, [.6, 1, .6], .35); } }
     for (let x = -150; x < 560; x += 15) palmTree(gd(x, -274), x + r() * 4, G - .2, -276 + r() * 3, 7 + r() * 2.5, r);
+    // Slow traffic and parked cars in front of the towers
+    avenue(W, [24, 92.4], [318, 92.4], { hw: 4.3, bays: [1], walk: [.3, 2.6], fill: .74, folk: .42, stone }); traffic(W, [28, 91.6], [314, 91.6], 1.6, 9, 8, { slow: 3 });
+    parkAlong(W, -205, -118, 1, 6.5, .7); parkAlong(W, 560, 1500, 1, 7.5, .5); parkAlong(W, 560, 1500, -1, 7.5, .5); parkAlong(W, 1500, 2600, 1, 7.5, .5); parkAlong(W, 1500, 2600, -1, 7.5, .5);
     gantry(W, T.nearest(230, 74), ['sBridge', 'sMarina']); gantry(W, T.nearest(420, -250), ['sWalk', 'sMarina']); gantry(W, T.nearest(-235, -80), ['sBridge']);
   },
 
@@ -2075,6 +2218,10 @@ const LAND = {
     for (let i = 0; i < 46; i++) { const a = r() * TAU, R = 88 + r() * 60, x = -540 + cos(a) * R * 1.05, z = 250 + sin(a) * R; if (W.free(x, z) > 2) palmTree(gw(x, z), x, G - .2, z, 7 + r() * 3, r); }
     for (let x = -380; x < 520; x += 15) for (const z of [-5, 5]) palmTree(gw(x, z), x + r() * 3, G - .2, z + r(), 7 + r() * 2.5, r); for (let x = -372; x < 520; x += 7) bush(gw(x, 0), x, G - .1, (r() - .5) * 5, 1.2 + r(), .9 + r() * .7, r);
     palmsAlong(W, round(1150 / T.ds), T.N, 18, 2.6); 
+    // Service roads on both sides, and the open part of the highway where the traffic has to turn back
+    avenue(W, [-322, 64], [512, 64], { trees: 24, lamps: 46, fill: .62, walk: [2, 3.4], folk: .34 }); traffic(W, [-318, 64], [508, 64], 1.75, 20, 13, { bus: .12, slow: 4 });
+    avenue(W, [-742, -56], [192, -56], { trees: 24, lamps: 46, fill: .60, folk: .24 }); traffic(W, [-738, -56], [188, -56], 1.75, 22, 13, { bus: .12, slow: 4 });
+    for (const [A, B] of [[[1990, 0], [762, 0]], [[-1690, 0], [-802, 0]]]) { turnround(W, A, B, 26, 12.5, 6); for (const [d, v, n] of [[17.4, 25, 34], [21.9, 23, 31], [26.6, 21, 28], [31.2, 19, 25]]) traffic(W, A, B, d, round(n * hypot(A[0] - B[0]) / 1228), v, { bus: d > 30 ? .16 : .03, slow: 9 }); }
     gantry(W, T.nearest(150, 26), ['sTrade', 'sSzr']); gantry(W, T.nearest(430, 26), ['sTrade']); gantry(W, T.nearest(-60, -26), ['sAbu', 'sSzr']); gantry(W, T.nearest(-430, -26), ['sDown', 'sAbu']); gantry(W, T.nearest(-700, 130), ['sDown']);
   },
 };
@@ -2263,7 +2410,7 @@ function nearShadow(W, c, fwd, t) {
   GFX.near2 = GFX.quality !== 'low' && W.shadowOn; if (!GFX.near2) return; const s = W.mood.sun, S = 46, g = 7, x = round((c.x + fwd[0] * 26) / g) * g, z = round((c.z + fwd[2] * 26) / g) * g, y = round(c.y / 3) * 3, key = W.id + x + ',' + z + ',' + y + W.seed; if (GFX.nearKey === key) return; GFX.nearKey = key;
   const V = M4.look([x + s[0] * 1000, y + s[1] * 1000, z + s[2] * 1000], [x, y, z], [0, 1, 0]), LP = M4.mul(M4.ortho(-S, S, -S, S, 20, 1120), V), P = planes(LP); GFX.sm2 = M4.mul(BIAS, LP);
   bindTex(8, null); gl.bindFramebuffer(gl.FRAMEBUFFER, GFX.nearFB); gl.viewport(0, 0, 2048, 2048); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 3); gl.useProgram(PROG.depth.p); gl.uniformMatrix4fv(PROG.depth.u.uV, false, LP);
-  for (const k of ['w', 'f', 'p', 'W']) drawKind(W, k, PROG.depth, P, 0, x, z); drawPalms(W, PROG.palmDepth, P, x, z, 900, 0, 900, true, t, LP); gl.disable(gl.POLYGON_OFFSET_FILL); bindTex(8, GFX.near);
+  for (const k of ['w', 'c', 'f', 'p', 'W']) drawKind(W, k, PROG.depth, P, 0, x, z); drawPalms(W, PROG.palmDepth, P, x, z, 900, 0, 900, true, t, LP); gl.disable(gl.POLYGON_OFFSET_FILL); bindTex(8, GFX.near);
 }
 
 /* ---- sun shadows of everything that stands still: drawn once per circuit ---- */
@@ -2276,7 +2423,7 @@ function bakeShadows(W) {
   for (const x of [x0, x1]) for (const y of [W.G - 3, W.G + 9]) for (const z of [z0, z1]) for (const k of [0, 1]) { const v = V[k] * x + V[4 + k] * y + V[8 + k] * z + V[12 + k]; lo[k] = min(lo[k], v); hi[k] = max(hi[k], v); }
   const P = M4.ortho(lo[0], hi[0], lo[1], hi[1], 10, 4200), VP = M4.mul(P, V); W.sm = M4.mul(BIAS, VP); W.texel = 1.1 / S;
   const f = target(null, W.shadow); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, S, S); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(PROG.depth.p); gl.uniformMatrix4fv(PROG.depth.u.uV, false, VP); gl.uniformMatrix4fv(PROG.depth.u.uM, false, M4.id()); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2.5, 6);
-  for (const k of W.chunks) if (k.kind !== 'a' && k.kind !== 'r') { gl.bindVertexArray(k.vao); gl.drawElements(gl.TRIANGLES, k.m, gl.UNSIGNED_INT, 0); } bindTex(12, null); gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D_ARRAY, PALMS.tex); drawPalms(W, PROG.palmDepth, planes(VP), c[0], c[2], 1e5, 0, 0, true, 0, VP); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f);
+  for (const k of W.chunks) if (k.kind !== 'a' && k.kind !== 'r' && k.kind !== 'k') { gl.bindVertexArray(k.vao); gl.drawElements(gl.TRIANGLES, k.m, gl.UNSIGNED_INT, 0); } bindTex(12, null); gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D_ARRAY, PALMS.tex); drawPalms(W, PROG.palmDepth, planes(VP), c[0], c[2], 1e5, 0, 0, true, 0, VP); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f);
 }
 
 /* ---- small stuff: sprites, skid marks, smoke ---- */
@@ -2299,6 +2446,11 @@ function carEffects(R, W, dt) {
     if (c.boosting && Math.random() < dt * 60) puff(c.x - fx * 2.3 + rx * (Math.random() < .5 ? .17 : -.17), c.y + .46, c.z - fz * 2.3, c.vx * .8, .1, c.vz * .8, .14, .20, .5, [.25, .55, 1], .9, 1);
     if (c.scrape > .5 && c.sp > 8 && Math.random() < dt * 50) { const s = c.scrapeSide, T = R.T, nx = T.nx[c.i] * s, nz = T.nz[c.i] * s; puff(c.x + nx * 1, c.y + .5, c.z + nz * 1, c.vx * .7 - nx * 3 * Math.random(), 1 + Math.random() * 3, c.vz * .7 - nz * 3 * Math.random(), .35, .06, 0, [1, .75, .35], 1, 1, 9); }
   }
+}
+// A spark, drawn out along the way it flies past the camera.
+function streak(p, cx, cz, a) {
+  const dx = (p.vx - cx) * .009, dy = p.vy * .009, dz = (p.vz - cz) * .009, ex = p.x - cam.x, ey = p.y - cam.y, ez = p.z - cam.z; let sx = dy * ez - dz * ey, sy = dz * ex - dx * ez, sz = dx * ey - dy * ex; const w = .017 / (hypot(sx, sy, sz) || 1), c = [...p.col.map(v => clamp(v * a, 0, 1) * 255), 0]; sx *= w; sy *= w; sz *= w;
+  quadFx([p.x - dx - sx, p.y - dy - sy, p.z - dz - sz, p.x - dx + sx, p.y - dy + sy, p.z - dz + sz, p.x + dx + sx, p.y + dy + sy, p.z + dz + sz, p.x + dx - sx, p.y + dy - sy, p.z + dz - sz], c, UVR);
 }
 function sparks(x, y, z, vx, vz, n) { for (let i = 0; i < n; i++) puff(x, y, z, vx * .5 + (Math.random() - .5) * 9, 1 + Math.random() * 4, vz * .5 + (Math.random() - .5) * 9, .3 + Math.random() * .3, .07, 0, [1, .8, .4], 1, 1, 12); }
 
@@ -2371,14 +2523,15 @@ function render(W, R, t, dt) {
   // Solid things
   gl.useProgram(PROG.car.p); eachCar(R, PL, PROG.car, m.night, 'solid'); plates(R, PL);
   gl.useProgram(PROG.road.p); gl.uniform4fv(PROG.road.u.uRoad, m.road); gl.uniform3fv(PROG.road.u.uOff, m.off); drawKind(W, 'r', PROG.road, PL, 0, cam.x, cam.z);
-  const lo = GFX.quality === 'low'; drawKind(W, 'w', PROG.world, PL, lo ? 420 : 950, cam.x, cam.z); drawPalms(W, PROG.palm, PL, cam.x, cam.z, lo ? 500 : 1500, lo ? 0 : 55, lo ? 60 : 190, false, t); drawKind(W, 'f', PROG.facade, PL, lo ? 1300 : 0, cam.x, cam.z); drawKind(W, 'p', PROG.photo, PL, 0, cam.x, cam.z); drawKind(W, 'W', PROG.world, PL, 0, cam.x, cam.z); drawDyn(W, PL, t);
+  const lo = GFX.quality === 'low'; drawKind(W, 'w', PROG.world, PL, lo ? 420 : 950, cam.x, cam.z); drawKind(W, 'c', PROG.world, PL, lo ? 200 : 460, cam.x, cam.z); drawPalms(W, PROG.palm, PL, cam.x, cam.z, lo ? 500 : 1500, lo ? 0 : 55, lo ? 60 : 190, false, t); drawKind(W, 'f', PROG.facade, PL, lo ? 1300 : 0, cam.x, cam.z); drawKind(W, 'p', PROG.photo, PL, 0, cam.x, cam.z); drawKind(W, 'W', PROG.world, PL, 0, cam.x, cam.z); drawKind(W, 'k', PROG.world, PL, lo ? 90 : 240, cam.x, cam.z); drawDyn(W, PL, t); drawFlow(W, PL, t);
   if (wet || W.id === 'palm') waterPass(W, PL, cam.x, cam.z, mirror);
   drawSky(W, ray(1));
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.useProgram(PROG.car.p); eachCar(R, PL, PROG.car, m.night, 'lens'); gl.depthMask(true); gl.disable(gl.BLEND);
   // See-through things
   FX.n = 0; if (OPT.guide && hero && !R.idle && !R.replay && !hero.done) brakeGuide(R, hero); for (const s of FX.skids) quadFx(s, [4, 4, 5, 120]);
   for (const c of R.cars) { if (cam.mode === 2 && c === R.me && !R.attract) continue; const T = R.T, y = c.gy === undefined ? c.y : c.gy, k = clamp(1 - (c.y - y) * .5, .2, 1), fx = sin(c.h) * 2.75, fz = -cos(c.h) * 2.75, rx = cos(c.h) * 1.38, rz = sin(c.h) * 1.38, sl = (T.y[(c.i + 1) % T.N] - T.y[c.i]) / T.ds * cos(angDiff(c.h, T.hd[c.i])) * 2.75, q = y + .03; quadFx([c.x - fx - rx, q - sl, c.z - fz - rz, c.x - fx + rx, q - sl, c.z - fz + rz, c.x + fx + rx, q + sl, c.z + fz + rz, c.x + fx - rx, q + sl, c.z + fz - rz], [0, 0, 0, 150 * k], UVR); const e = .90, w2 = .86; quadFx([c.x - fx * e - rx * w2, q - sl * e + .004, c.z - fz * e - rz * w2, c.x - fx * e + rx * w2, q - sl * e + .004, c.z - fz * e + rz * w2, c.x + fx * e + rx * w2, q + sl * e + .004, c.z + fz * e + rz * w2, c.x + fx * e - rx * w2, q + sl * e + .004, c.z + fz * e - rz * w2], [0, 0, 0, 225 * k], UVB); }
-  for (const p of FX.parts) { p.age += dt; p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (!p.g) { const k = 1 - dt * 2; p.vx *= k; p.vz *= k; } const f = 1 - p.age / p.life; if (f <= 0) continue; const a = p.alpha * f, s = p.size + p.grow * p.age; sprite(p.x, p.y, p.z, s, p.col[0] * a, p.col[1] * a, p.col[2] * a, p.add ? 0 : a); } FX.parts = FX.parts.filter(p => p.age < p.life);
+  flowFx(W);
+  for (const p of FX.parts) { p.age += dt; p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (!p.g) { const k = 1 - dt * 2; p.vx *= k; p.vz *= k; } const f = 1 - p.age / p.life; if (f <= 0) continue; if (p.g) { streak(p, focus.vx || 0, focus.vz || 0, min(1, f * 1.6)); continue; } const a = p.alpha * f, s = p.size + p.grow * p.age; sprite(p.x, p.y, p.z, s, p.col[0] * a, p.col[1] * a, p.col[2] * a, p.add ? 0 : a); } FX.parts = FX.parts.filter(p => p.age < p.life);
   for (const [x, y, z, k] of W.jets) { const H = max(0, sin(t * .8 + k * 5) * .6 + sin(t * 1.9 - k * 11) * .4 + .35) * 26 + 2; for (let q = 0; q < 6; q++) { const f = (q + .5) / 6; sprite(x, y + H * f, z, 1.0 + f * 1.1 + H * .03, .34 * (1.15 - f * .6), .27 * (1.15 - f * .6), .22 * (1.15 - f * .6), .20 * (1 - f * .7)); } }
   for (const c of R.cars) { // glow around lamps
     if (cam.mode === 2 && c === R.me && !R.attract) continue; const dark = m.night > .3, br = c.brake > .05 && !c.quiet; if (!dark && !br) continue; const fx = sin(c.h), fz = -cos(c.h), rx = cos(c.h), rz = sin(c.h), M = modelOf(c), front = (cam.x - c.x) * fx + (cam.z - c.z) * fz > 0, far = clamp((hypot(cam.x - c.x, cam.z - c.z) - 5) / 40, 0, 1), L = front ? M.front : M.rear, k = front ? -L[2] + .12 : L[2] + .12;
