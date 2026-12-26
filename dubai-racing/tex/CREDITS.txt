@@ -1,0 +1,28 @@
+Pictures in this folder
+=======================
+
+f_shore.ktx2, f_vil.ktx2
+  Made from "The palm-dubai-2011 (4)" by Alberto-g-rovi, Wikimedia Commons
+  https://commons.wikimedia.org/wiki/File:The_palm-dubai-2011_(4).JPG
+  Licence: Creative Commons Attribution-ShareAlike 3.0, https://creativecommons.org/licenses/by-sa/3.0/
+  Changes: straightened, cut to size, sharpened, recoloured, windows marked. These two files stay under the same licence.
+
+f_pods3.ktx2
+  Partly made from "Glass Curtain Wall II Burj Khalifa" by Andrew Moore, Wikimedia Commons
+  https://commons.wikimedia.org/wiki/File:Glass_Curtain_Wall_II_Burj_Khalifa.jpg
+  Licence: Creative Commons Attribution-ShareAlike 2.0, https://creativecommons.org/licenses/by-sa/2.0/
+  Changes: straightened, cut to size, sharpened, windows marked. This file stays under the same licence.
+
+All other f_*.ktx2 files
+  Photographs in the public domain (Wikimedia Commons, by way of the PD12M collection), straightened and cut to size.
+  Stone on the shop fronts: ambientCG, CC0.
+
+gc*.ktx2, gn*.ktx2 (asphalt, concrete, sand, grass, paving, roof tiles, rock)
+  ambientCG, https://ambientcg.com, CC0 1.0
+
+sky_*.jpg
+  Poly Haven, https://polyhaven.com, CC0 1.0
+
+basis.wasm
+  Basis Universal texture decoder, Copyright Binomial LLC, Apache License 2.0 (full text in LICENSE-APACHE-2.0.txt)
+  https://github.com/BinomialLLC/basis_universal
