@@ -163,6 +163,8 @@ h1 span { font-size: 1.15rem; font-weight: 700; }
 #pR { left: calc(var(--sl) + 6.9rem); }
 #pS { left: calc(var(--sl) + .6rem); bottom: calc(var(--sb) * .6 + .8rem); width: 12.1rem; height: 5.8rem; }
 #pS i { position: absolute; left: 50%; top: 50%; width: 3.4rem; height: 3.4rem; margin: -1.7rem; border-radius: 50%; background: #fff; opacity: .88; }
+#pS.tilt { height: 1.6rem; background: rgba(12, 15, 18, .38); }
+#pS.tilt i { width: 1.6rem; height: 1.6rem; margin: -.8rem; }
 #pS span { position: absolute; top: -1.6rem; left: 0; right: 0; text-align: center; font-size: var(--small); }
 /* Pedals fill from the bottom as they are pressed. */
 #pG { right: calc(var(--sr) + .6rem); bottom: calc(var(--sb) * .6 + .8rem); width: 5.8rem; height: 8rem; }
@@ -1059,7 +1061,7 @@ void main(){ vec3 f=normalize(uCam.xyz-aP),r=normalize(cross(vec3(0,1,0),f)),u=c
 
   /* smoke, sparks, skid marks, contact shadows: quads built on the CPU, colours premultiplied */
   fx: [HEAD + `layout(location=0) in vec3 aP; layout(location=2) in vec4 aC; layout(location=3) in vec2 aU; out vec2 vU; out vec4 vC; out vec3 vP; void main(){ vU=aU; vC=aC; vP=aP; gl_Position=uVP*vec4(aP,1.); }`,
-    HEAD + `in vec2 vU; in vec4 vC; in vec3 vP; out vec4 o; void main(){ float a=vU.x>4.?1.:smoothstep(1.,.0,length(vU)); if(vU.x<=4.) a*=a*(3.-2.*a); vec4 c=vC; if(uX.x>.5) c.rgb=c.a>.004?c.rgb*c.rgb/c.a:c.rgb*c.rgb*3.4; o=c*a; }`],
+    HEAD + `in vec2 vU; in vec4 vC; in vec3 vP; out vec4 o; void main(){ float a=vU.x>4.?1.:smoothstep(1.,.0,length(vU)); if(vU.x<=4.) a*=a*(3.-2.*a); if(vU.x<-4.){ vec2 p=abs(vec2(vU.x+10.,vU.y)); a=smoothstep(1.,.50,p.x)*smoothstep(1.,.74,p.y); } vec4 c=vC; if(uX.x>.5) c.rgb=c.a>.004?c.rgb*c.rgb/c.a:c.rgb*c.rgb*3.4; o=c*a; }`],
 
   depth: [`#version 300 es
 layout(location=0) in vec3 aP; uniform mat4 uM,uV; void main(){ gl_Position=uV*uM*vec4(aP,1.); }`, `#version 300 es
@@ -1801,7 +1803,7 @@ const cam = { x: 0, y: 5, z: 0, tx: 0, ty: 0, tz: -1, h: 0, fov: 56, roll: 0, sh
 const FX = { max: 3200, n: 0, parts: [], skids: [], skidAt: 0 };
 
 function initGraphics() {
-  initPrograms(); GFX.hdr = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')) && canHdr(); gl.getExtension('EXT_float_blend'); GFX.size = 0; GFX.T = null;
+  initPrograms(); GFX.hdr = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')) && canHdr(); gl.getExtension('EXT_float_blend'); GFX.size = 0; GFX.T = null; GFX.plates = null;
   GFX.noise = noiseTexture(); GFX.atlas = drawAtlas();
   loadCars(); loadPalm(); GFX.detail = asphaltTexture();
   GFX.ubo = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, GFX.ubo); gl.bufferData(gl.UNIFORM_BUFFER, 544, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, GFX.ubo); GFX.frame = new Float32Array(136);
@@ -1883,13 +1885,15 @@ function bakeShadows(W) {
 
 /* ---- small stuff: sprites, skid marks, smoke ---- */
 function quadFx(p, c, uv) { if (FX.n >= FX.max) return; const F = FX.f, B = FX.b; for (let k = 0; k < 4; k++) { const v = FX.n * 4 + k, i = v * 6, j = v * 24; F[i] = p[k * 3]; F[i + 1] = p[k * 3 + 1]; F[i + 2] = p[k * 3 + 2]; B[j + 12] = c[0]; B[j + 13] = c[1]; B[j + 14] = c[2]; B[j + 15] = c[3]; F[i + 4] = uv ? uv[k * 2] : 5; F[i + 5] = uv ? uv[k * 2 + 1] : 0; } FX.n++; }
-const UVR = [-1, -1, 1, -1, 1, 1, -1, 1];
+const UVR = [-1, -1, 1, -1, 1, 1, -1, 1], UVB = [-11, -1, -9, -1, -9, 1, -11, 1]; // round and box-shaped soft shadows
 function sprite(x, y, z, s, r, g, b, a) { const R = cam.r, U = cam.u, c = [clamp(r, 0, 1) * 255, clamp(g, 0, 1) * 255, clamp(b, 0, 1) * 255, clamp(a, 0, 1) * 255]; quadFx([x - (R[0] + U[0]) * s, y - (R[1] + U[1]) * s, z - (R[2] + U[2]) * s, x + (R[0] - U[0]) * s, y + (R[1] - U[1]) * s, z + (R[2] - U[2]) * s, x + (R[0] + U[0]) * s, y + (R[1] + U[1]) * s, z + (R[2] + U[2]) * s, x - (R[0] - U[0]) * s, y - (R[1] - U[1]) * s, z - (R[2] - U[2]) * s], c, UVR); }
 function puff(x, y, z, vx, vy, vz, life, size, grow, col, alpha, add = 0, g = 0) { if (FX.parts.length > 220) FX.parts.shift(); FX.parts.push({ x, y, z, vx, vy, vz, life, age: 0, size, grow, col, alpha, add, g }); }
 function carEffects(R, W, dt) {
   const dark = W.mood.night, amb = dark > .7 ? .22 : .8;
   for (const c of R.cars) {
     const d2 = (c.x - cam.x) ** 2 + (c.z - cam.z) ** 2; if (d2 > 14400) continue; const fx = sin(c.h), fz = -cos(c.h), rx = cos(c.h), rz = sin(c.h), sl = c.real ? c.squeal > .72 && c.sp > 9 : abs(c.slip) > .13 && c.sp > 10, lock = c.real && (c.lock > .5 || c.lockR) && c.sp > 5, off = c.off > .5 && c.sp > 8, spin = c.real ? c.spin > .2 : c.gas > .9 && c.sp < 9 && c.sp > .8;
+    if (c.gear > (c.pg || 9) && c.gas > .6 && c.sp > 14) c.pop = .10; if (c.pg > 1 && c.gas < .1 && (c.og || 0) > .8 && c.rpm > .72) c.pop = .16; c.pg = c.gear; c.og = lerp(c.og || 0, c.gas, min(1, dt * 14));
+    if (c.pop > 0) { c.pop -= dt; for (const s of [-1, 1]) if (Math.random() < .8) { const b = Math.random(); puff(c.x - fx * (2.25 + b * .25) + rx * s * .42, c.y + .33, c.z - fz * (2.25 + b * .25) + rz * s * .42, c.vx * .96, .1, c.vz * .96, .07, .10 + b * .10, .5, b < .3 ? [.45, .60, 1] : [1, .52, .16], .9, 1); } }
     if (c.air > .05) { c.sk = null; continue; }
     if (sl || lock || spin) { // rubber on the road
       const pts = [-1, 1].map(s => [c.x + rx * s * .82 - fx * 1.3, c.z + rz * s * .82 - fz * 1.3]); if (c.sk && hypot(pts[0][0] - c.sk[0][0], pts[0][1] - c.sk[0][1]) > .55) { for (let k = 0; k < 2; k++) { const a = c.sk[k], b = pts[k], q = [rx * .13, rz * .13], y0 = c.sk[2] + .025, y1 = c.y + .025; const s = [a[0] - q[0], y0, a[1] - q[1], a[0] + q[0], y0, a[1] + q[1], b[0] + q[0], y1, b[1] + q[1], b[0] - q[0], y1, b[1] - q[1]]; if (FX.skids.length < 640) FX.skids.push(s); else FX.skids[FX.skidAt++ % 640] = s; } c.sk = [...pts, c.y]; } else if (!c.sk) c.sk = [...pts, c.y];
@@ -1922,6 +1926,14 @@ function drawDyn(W, P, t) { const p = PROG.world; for (const d of W.dyn) { const
 const CAR_BODY = [0, 2, 1, 0, 2, 1, 2]; // which body each rival drives
 const RIMS = { dark: [.085, .088, .095, .5], silver: [.66, .67, .70, .25], bronze: [.50, .31, .12, .3], white: [.80, .80, .78, .12] };
 const modelOf = c => MODELS[c.me ? OPT.car % MODELS.length : CAR_BODY[DRIVERS.indexOf(c.drv)]] || MODELS[0];
+// Number plates, one for each driver, on the back of each body.
+const PLATE_AT = [[.47, 2.147], [.68, 2.186], [.44, 2.004]], PLATE_NO = [1, 2, 3, 4, 5, 6, 7];
+function plates(R, P) {
+  if (!GFX.plates) { const g = new Geo(); for (const [y, z] of PLATE_AT) for (let i = 0; i < 8; i++) { const r = ATLAS['plate' + i], a = .27, b = .069; g.col([1, 1, 1]).mat(9, 22); g.q4([-a, y - b, z], [a, y - b, z], [a, y + b, z], [-a, y + b, z], [[r[0], r[3]], [r[2], r[3]], [r[2], r[1]], [r[0], r[1]]]); } GFX.plates = g.upload(); }
+  const p = PROG.world; gl.useProgram(p.p); gl.bindVertexArray(GFX.plates.vao);
+  for (const c of R.cars) { if ((c.x - cam.x) ** 2 + (c.z - cam.z) ** 2 > 3600 || !seen(P, [c.x - 3, c.y - 1, c.z - 3], [c.x + 3, c.y + 2.4, c.z + 3])) continue; gl.uniformMatrix4fv(p.u.uM, false, M4.pose(c.x, c.y + (c.heave || 0), c.z, c.h, c.pitch + (c.slopeP || 0), c.roll)); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_INT, (max(0, MODELS.indexOf(modelOf(c))) * 8 + (c.me ? 0 : PLATE_NO[DRIVERS.indexOf(c.drv)])) * 24); GFX.draws++; }
+  gl.uniformMatrix4fv(p.u.uM, false, GFX.I || (GFX.I = M4.id()));
+}
 function eachCar(R, P, prog, night, pass) { // pass: 'shadow', 'solid' or 'lens'
   for (const c of R.cars) {
     const own = cam.mode === 2 && c === R.me && !R.attract && !R.replay; if (own && pass === 'lens') continue; const r = 2.8; if (P && !seen(P, [c.x - r, c.y - 1, c.z - r], [c.x + r, c.y + 2.4, c.z + r])) continue;
@@ -1958,7 +1970,7 @@ function render(W, R, t, dt) {
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, GFX.T.main); gl.viewport(0, 0, w, h); gl.clearColor(m.fogC[0], m.fogC[1], m.fogC[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); if (mirror) bindTex(6, GFX.ref); setFrame(W, VP, e[0], e[1], e[2], -99, hero, t);
   // Solid things
-  gl.useProgram(PROG.car.p); eachCar(R, PL, PROG.car, m.night, 'solid');
+  gl.useProgram(PROG.car.p); eachCar(R, PL, PROG.car, m.night, 'solid'); plates(R, PL);
   gl.useProgram(PROG.road.p); gl.uniform4fv(PROG.road.u.uRoad, m.road); gl.uniform3fv(PROG.road.u.uOff, m.off); drawKind(W, 'r', PROG.road, PL, 0, cam.x, cam.z);
   const lo = GFX.quality === 'low'; drawKind(W, 'w', PROG.world, PL, lo ? 420 : 950, cam.x, cam.z); drawPalms(W, PROG.palm, PL, cam.x, cam.z, lo ? 500 : 1500, lo ? 0 : 55, lo ? 60 : 190, false, t); drawKind(W, 'f', PROG.facade, PL, lo ? 1300 : 0, cam.x, cam.z); drawKind(W, 'W', PROG.world, PL, 0, cam.x, cam.z); drawDyn(W, PL, t);
   if (wet || W.id === 'palm') waterPass(W, PL, cam.x, cam.z, mirror);
@@ -1966,7 +1978,7 @@ function render(W, R, t, dt) {
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.useProgram(PROG.car.p); eachCar(R, PL, PROG.car, m.night, 'lens'); gl.depthMask(true); gl.disable(gl.BLEND);
   // See-through things
   FX.n = 0; if (OPT.guide && hero && !R.idle && !R.replay && !hero.done) brakeGuide(R, hero); for (const s of FX.skids) quadFx(s, [4, 4, 5, 120]);
-  for (const c of R.cars) { if (cam.mode === 2 && c === R.me && !R.attract) continue; const T = R.T, y = c.gy === undefined ? c.y : c.gy, k = clamp(1 - (c.y - y) * .5, .2, 1), fx = sin(c.h) * 2.75, fz = -cos(c.h) * 2.75, rx = cos(c.h) * 1.38, rz = sin(c.h) * 1.38, sl = (T.y[(c.i + 1) % T.N] - T.y[c.i]) / T.ds * cos(angDiff(c.h, T.hd[c.i])) * 2.75, q = y + .03; quadFx([c.x - fx - rx, q - sl, c.z - fz - rz, c.x - fx + rx, q - sl, c.z - fz + rz, c.x + fx + rx, q + sl, c.z + fz + rz, c.x + fx - rx, q + sl, c.z + fz - rz], [0, 0, 0, 215 * k], UVR); }
+  for (const c of R.cars) { if (cam.mode === 2 && c === R.me && !R.attract) continue; const T = R.T, y = c.gy === undefined ? c.y : c.gy, k = clamp(1 - (c.y - y) * .5, .2, 1), fx = sin(c.h) * 2.75, fz = -cos(c.h) * 2.75, rx = cos(c.h) * 1.38, rz = sin(c.h) * 1.38, sl = (T.y[(c.i + 1) % T.N] - T.y[c.i]) / T.ds * cos(angDiff(c.h, T.hd[c.i])) * 2.75, q = y + .03; quadFx([c.x - fx - rx, q - sl, c.z - fz - rz, c.x - fx + rx, q - sl, c.z - fz + rz, c.x + fx + rx, q + sl, c.z + fz + rz, c.x + fx - rx, q + sl, c.z + fz - rz], [0, 0, 0, 150 * k], UVR); const e = .90, w2 = .86; quadFx([c.x - fx * e - rx * w2, q - sl * e + .004, c.z - fz * e - rz * w2, c.x - fx * e + rx * w2, q - sl * e + .004, c.z - fz * e + rz * w2, c.x + fx * e + rx * w2, q + sl * e + .004, c.z + fz * e + rz * w2, c.x + fx * e - rx * w2, q + sl * e + .004, c.z + fz * e - rz * w2], [0, 0, 0, 225 * k], UVB); }
   for (const p of FX.parts) { p.age += dt; p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (!p.g) { const k = 1 - dt * 2; p.vx *= k; p.vz *= k; } const f = 1 - p.age / p.life; if (f <= 0) continue; const a = p.alpha * f, s = p.size + p.grow * p.age; sprite(p.x, p.y, p.z, s, p.col[0] * a, p.col[1] * a, p.col[2] * a, p.add ? 0 : a); } FX.parts = FX.parts.filter(p => p.age < p.life);
   for (const [x, y, z, k] of W.jets) { const H = max(0, sin(t * .8 + k * 5) * .6 + sin(t * 1.9 - k * 11) * .4 + .35) * 26 + 2; for (let q = 0; q < 6; q++) { const f = (q + .5) / 6; sprite(x, y + H * f, z, 1.0 + f * 1.1 + H * .03, .34 * (1.15 - f * .6), .27 * (1.15 - f * .6), .22 * (1.15 - f * .6), .20 * (1 - f * .7)); } }
   for (const c of R.cars) { // glow around lamps
@@ -2121,7 +2133,7 @@ const PAINTS = [
 const SAVE = 'dubai-racing', kept = (() => { try { return JSON.parse(localStorage.getItem(SAVE)) || {}; } catch (e) { return {}; } })();
 const OPT = Object.assign({ circuit: 'palm', laps: 3, level: 'hard', steer: 'buttons', gas: 'pedal', view: 0, gfx: 'auto', sound: true, colour: 0, car: 0, aids: 'full', gears: 'auto', guide: true, rumble: true }, kept.opt);
 const BODIES = ['Falcon', 'Oryx', 'Pearl'], AIDS = { full: 2, sport: 1, off: 0 };
-if (!CIRCUITS[OPT.circuit]) OPT.circuit = 'palm'; if (!LEVELS[OPT.level]) OPT.level = 'hard'; OPT.laps = clamp(round(+OPT.laps) || 3, 1, 50); if (!PAINTS[OPT.colour]) OPT.colour = 0; if (!BODIES[OPT.car]) OPT.car = 0; if (!(OPT.aids in AIDS)) OPT.aids = 'full'; if (!['auto', 'ultra', 'high', 'low'].includes(OPT.gfx)) OPT.gfx = 'auto'; if (![0, 1, 2].includes(OPT.view)) OPT.view = 0;
+if (!CIRCUITS[OPT.circuit]) OPT.circuit = 'palm'; if (!LEVELS[OPT.level]) OPT.level = 'hard'; OPT.laps = clamp(round(+OPT.laps) || 3, 1, 50); if (!PAINTS[OPT.colour]) OPT.colour = 0; if (!BODIES[OPT.car]) OPT.car = 0; if (!(OPT.aids in AIDS)) OPT.aids = 'full'; if (!['auto', 'ultra', 'high', 'low'].includes(OPT.gfx)) OPT.gfx = 'auto'; if (!['buttons', 'slide', 'tilt'].includes(OPT.steer)) OPT.steer = 'buttons'; if (![0, 1, 2].includes(OPT.view)) OPT.view = 0;
 OPT.paint = PAINTS[OPT.colour];
 const REC = kept.v === 2 && kept.rec || {}; // best laps and wins per circuit; laps from before the realistic car do not count
 function save() { const { paint, ...opt } = OPT; try { localStorage.setItem(SAVE, JSON.stringify({ v: 2, opt, rec: REC })); } catch (e) { /* private browsing: play on without saving */ } }
@@ -2170,6 +2182,20 @@ function applyGfx() { GFX.quality = OPT.gfx === 'low' ? 'low' : 'high'; GFX.scal
 const keys = new Set(), fingers = new Map(), PAD = {}, input = { steer: 0, gas: 0, brake: 0, hand: false, boost: false };
 function padsAt() { for (const el of document.querySelectorAll('.pad')) PAD[el.id] = { el, x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2, r: (el.offsetWidth + el.offsetHeight) / 4 }; }
 function press(p, on) { if (p.$on !== on) { p.$on = on; p.el.classList.toggle('on', on); } }
+/* ---- steering by turning the phone like a wheel ---- */
+const TILT = { v: 0, on: false, seen: false };
+function onTilt(e) {
+  if (e.beta === null || e.gamma === null) return; TILT.seen = true; const b = e.beta * RAD, g = e.gamma * RAD, ux = -cos(b) * sin(g), uy = sin(b); // which way is up, seen from the phone
+  let o = typeof window.orientation === 'number' ? window.orientation : screen.orientation ? screen.orientation.angle : 0; o = o === 270 ? -90 : o;
+  let U = { 0: [0, 1], 90: [1, 0], [-90]: [-1, 0], 180: [0, -1] }[o] || [0, 1], S = [U[1], -U[0]]; if (FIT.turned) [U, S] = [S, [-U[0], -U[1]]]; const a = ux * U[0] + uy * U[1], s = ux * S[0] + uy * S[1]; if (hypot(a, s) < .22) return; // nearly flat: no way to tell
+  const r = -atan2(s, a) / RAD, k = clamp((abs(r) - 1.2) / 26, 0, 1); TILT.v += (sign(r) * k ** 1.15 - TILT.v) * .55;
+}
+function tiltOn(then) { // iPhones ask for permission first, and only after a tap
+  const D = window.DeviceOrientationEvent, no = () => then(false), go = () => { if (!TILT.on) { TILT.on = true; addEventListener('deviceorientation', onTilt); } let n = 0; const look = () => { if (TILT.seen) then(true); else if (++n > 16) then(false); else setTimeout(look, 250); }; look(); }; if (!D) return no();
+  try { if (D.requestPermission) D.requestPermission().then(r => r === 'granted' ? go() : no(), no); else go(); } catch (e) { no(); }
+}
+function noTilt() { OPT.steer = 'buttons'; dressPads(); save(); if (G.mode === 'grid' || G.mode === 'race') say('Two buttons', 'Tilt steering is not available here', 2600); const t = $('tiltNo'); if (t) t.hidden = false; for (const b of document.querySelectorAll('[data-k="steer"]')) b.setAttribute('aria-pressed', b.dataset.i === '0'); }
+
 // How far a pedal is pressed: a touch low on it is gentle, from the middle up it is flat out.
 const pedal = (p, y) => clamp(.28 + (p.y + p.el.offsetHeight / 2 - y) / (p.el.offsetHeight * .46) * .72, .28, 1);
 const fill = (p, v) => { v = round(v * 25) * 4; if (p.$v !== v) { p.$v = v; p.el.style.setProperty('--v', v + '%'); } };
@@ -2178,11 +2204,11 @@ function thumbs() {
   for (const f of fingers.values()) {
     if (f.x0 < FIT.sw * .46) {
       if (OPT.gears === 'manual' && f.y0 < PAD.pU.y + PAD.pU.el.offsetHeight * .75 && f.y0 > PAD.pU.y - PAD.pU.el.offsetHeight) { if (f.x0 > (PAD.pU.x + PAD.pD.x) / 2) su = 1; else sd = 1; continue; }
-      if (OPT.steer === 'slide') { if (abs(f.x - f.ax) > R) f.ax = f.x - sign(f.x - f.ax) * R; const s = clamp((f.x - f.ax) / R, -1, 1); knob = s; o.steer = sign(s) * max(0, abs(s) - .06) / .94; }
+      if (OPT.steer === 'tilt') continue; if (OPT.steer === 'slide') { if (abs(f.x - f.ax) > R) f.ax = f.x - sign(f.x - f.ax) * R; const s = clamp((f.x - f.ax) / R, -1, 1); knob = s; o.steer = sign(s) * max(0, abs(s) - .06) / .94; }
       else if (f.x < (PAD.pL.x + PAD.pR.x) / 2) L = 1; else Q = 1;
     } else { let best = null, bd = 1e9; for (const k of ['pG', 'pB', 'pN']) { const d = hypot(f.x - PAD[k].x, f.y - PAD[k].y) / PAD[k].r; if (d < bd) { bd = d; best = k; } } if (bd < 2.6) { if (best === 'pN') o.boost = 1; else { const k = best === 'pG' ? 'gas' : 'brake'; o[k] = max(o[k], pedal(PAD[best], f.y)); } } }
   }
-  if (OPT.steer !== 'slide') o.steer = Q - L; press(PAD.pL, !!L); press(PAD.pR, !!Q); press(PAD.pN, !!o.boost); press(PAD.pU, !!su); press(PAD.pD, !!sd); if (o.boost) o.gas = 1; fill(PAD.pG, o.gas); fill(PAD.pB, o.brake);
+  if (OPT.steer === 'tilt') { o.steer = TILT.v; knob = clamp(TILT.v, -1, 1); } else if (OPT.steer !== 'slide') o.steer = Q - L; press(PAD.pL, !!L); press(PAD.pR, !!Q); press(PAD.pN, !!o.boost); press(PAD.pU, !!su); press(PAD.pD, !!sd); if (o.boost) o.gas = 1; fill(PAD.pG, o.gas); fill(PAD.pB, o.brake);
   o.up = su && !thumbs.u; o.down = sd && !thumbs.d; thumbs.u = su; thumbs.d = sd;
   if (PAD.pS.$k !== knob) { PAD.pS.$k = knob; PAD.pS.el.lastElementChild.style.transform = `translateX(${knob * 4.1}rem)`; } return o;
 }
@@ -2202,6 +2228,7 @@ function gamepad() {
 // Rumble: kerbs, sliding tyres, ABS, gear changes, sand and hits.
 function rumble(strong, weak, ms) { if (!OPT.rumble || !padNow) return; try { const v = padNow.vibrationActuator, h = padNow.hapticActuators && padNow.hapticActuators[0]; let p = null; if (v && v.playEffect) p = v.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) }); else if (h && h.pulse) p = h.pulse(clamp(max(strong, weak), 0, 1), ms); if (p && p.catch) p.catch(() => {}); } catch (e) { /* this controller cannot */ } }
 function feel(c, dt) {
+  if (c.air < .05 && c.sp > 6) { if (c.kerb) cam.shake = max(cam.shake, .14 * min(1, c.sp / 40)); if (c.off > .5) cam.shake = max(cam.shake, .24 * min(1, c.sp / 25)); if (c.lock > .5) cam.shake = max(cam.shake, .10); }
   padRest -= dt; if (c.kick) { c.kick = 0; rumble(.35, .25, 70); padRest = .07; } if (padRest > 0 || !padNow) return; padRest = .08; if (c.air > .05) return;
   const kerb = c.kerb ? .55 : 0, sand = c.off > .5 ? .5 * min(1, c.sp / 20) : 0, slide = (c.squeal || 0) * .32, abs2 = c.abs ? .38 : 0, a = max(kerb, sand, abs2, c.scrape > .5 ? .6 : 0), b = max(slide, c.tc ? .3 : 0, kerb * .6, c.rpm > .985 ? .22 : 0, c.boosting ? .16 : 0); if (a > .04 || b > .04) rumble(a, b, 110);
 }
@@ -2227,7 +2254,7 @@ function readControls() {
   const t = thumbs(), p = gamepad() || { steer: 0, gas: 0, brake: 0, hand: false, boost: false };
   input.steer = clamp(t.steer + p.steer + (held('ArrowRight', 'KeyD') ? 1 : 0) - (held('ArrowLeft', 'KeyA') ? 1 : 0), -1, 1);
   input.brake = max(t.brake, p.brake, held('ArrowDown', 'KeyS') ? 1 : 0); input.boost = !!t.boost || p.boost || held('ShiftLeft', 'ShiftRight', 'KeyX'); input.hand = p.hand || held('Space');
-  input.gas = max(t.gas, p.gas, held('ArrowUp', 'KeyW') ? 1 : 0, OPT.gas === 'auto' && !input.brake ? 1 : 0, input.boost && !input.brake ? 1 : 0); input.analog = !!(p.steer || p.gas || p.brake || (OPT.steer === 'slide' && t.steer));
+  input.gas = max(t.gas, p.gas, held('ArrowUp', 'KeyW') ? 1 : 0, OPT.gas === 'auto' && !input.brake ? 1 : 0, input.boost && !input.brake ? 1 : 0); input.analog = !!(p.steer || p.gas || p.brake || (OPT.steer !== 'buttons' && t.steer));
   if (t.up || p.up || shiftKey > 0) G.R.me.want = 1; if (t.down || p.down || shiftKey < 0) G.R.me.want = -1; shiftKey = 0;
 }
 let shiftKey = 0;
@@ -2296,19 +2323,19 @@ function attract() { const R = G.R = makeRace(track(G.id), { laps: 999, level: '
 let backTo = null;
 function openSettings() {
   SND.tick(); const fs = document.fullscreenEnabled || document.webkitFullscreenEnabled, ios = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), touch = document.body.classList.contains('touch') || isTouch();
-  findPad(); const rows = [touch && ['steer', 'Steering', [['buttons', 'Two buttons'], ['slide', 'Slide a thumb']]], ['gas', 'Gas', [['pedal', 'I press it'], ['auto', 'Automatic']]], ['gears', 'Gears', [['auto', 'Automatic'], ['manual', 'I change them']]], ['aids', 'Driving help (ABS, traction, stability)', [['full', 'Full'], ['sport', 'Sport'], ['off', 'Off']]], ['guide', 'Braking guide on the road', [[true, 'On'], [false, 'Off']]], ['view', 'View', [[0, 'Close'], [1, 'Far'], [2, 'Bonnet']]], ['gfx', 'Graphics', [['auto', 'Auto'], ['ultra', '4K'], ['high', 'High'], ['low', 'Fast']]], padNow && ['rumble', 'Controller rumble', [[true, 'On'], [false, 'Off']]], ['sound', ios ? 'Sound (off while the iPhone is on silent)' : 'Sound', [[true, 'On'], [false, 'Off']]], fs && ['full', 'Full screen', [[true, 'On'], [false, 'Off']]]].filter(Boolean);
+  findPad(); const rows = [touch && ['steer', 'Steering', [['buttons', 'Two buttons'], ['slide', 'Slide a thumb'], ['tilt', 'Tilt the phone']]], ['gas', 'Gas', [['pedal', 'I press it'], ['auto', 'Automatic']]], ['gears', 'Gears', [['auto', 'Automatic'], ['manual', 'I change them']]], ['aids', 'Driving help (ABS, traction, stability)', [['full', 'Full'], ['sport', 'Sport'], ['off', 'Off']]], ['guide', 'Braking guide on the road', [[true, 'On'], [false, 'Off']]], ['view', 'View', [[0, 'Close'], [1, 'Far'], [2, 'Bonnet']]], ['gfx', 'Graphics', [['auto', 'Auto'], ['ultra', '4K'], ['high', 'High'], ['low', 'Fast']]], padNow && ['rumble', 'Controller rumble', [[true, 'On'], [false, 'Off']]], ['sound', ios ? 'Sound (off while the iPhone is on silent)' : 'Sound', [[true, 'On'], [false, 'Off']]], fs && ['full', 'Full screen', [[true, 'On'], [false, 'Off']]]].filter(Boolean);
   const val = k => k === 'full' ? !!(document.fullscreenElement || document.webkitFullscreenElement) : OPT[k];
-  $('opts').innerHTML = rows.map(([k, name, o]) => `<div><div class="lab"><span>${name}</span></div><div class="seg" role="group" aria-label="${name}">${o.map(([v, t], i) => `<button data-k="${k}" data-i="${i}" aria-pressed="${val(k) === v}">${t}</button>`).join('')}</div></div>`).join('') + (touch ? '' : '<div><div class="lab"><span>Keys</span></div><p style="margin:0;font-size:max(14px,.92rem)">Arrows or WASD to drive, Shift for boost, Space for the handbrake, E and Q for gears, C for the view, R to reset, P to pause</p></div>') + (padNow ? '<div><div class="lab"><span>Controller</span></div><p style="margin:0;font-size:max(14px,.92rem)">Right trigger gas, left trigger brake, A boost, B handbrake, RB and LB gears, Y view, View button puts you back on the road</p></div>' : '') + '<p class="credit">3D cars by Unity Fan and date palms by evolveduk, from Sketchfab, used under the Creative Commons Attribution licence (CC BY 4.0) and changed for this game.</p>';
+  $('opts').innerHTML = rows.map(([k, name, o]) => `<div><div class="lab"><span>${name}</span></div><div class="seg" role="group" aria-label="${name}">${o.map(([v, t], i) => `<button data-k="${k}" data-i="${i}" aria-pressed="${val(k) === v}">${t}</button>`).join('')}</div></div>`).join('') + (touch ? '' : '<div><div class="lab"><span>Keys</span></div><p style="margin:0;font-size:max(14px,.92rem)">Arrows or WASD to drive, Shift for boost, Space for the handbrake, E and Q for gears, C for the view, R to reset, P to pause</p></div>') + (padNow ? '<div><div class="lab"><span>Controller</span></div><p style="margin:0;font-size:max(14px,.92rem)">Right trigger gas, left trigger brake, A boost, B handbrake, RB and LB gears, Y view, View button puts you back on the road</p></div>' : '') + '<p class="credit" id="tiltNo" hidden>This page cannot read the phone\'s tilt, so steering went back to two buttons.</p><p class="credit">3D cars by Unity Fan and date palms by evolveduk, from Sketchfab, used under the Creative Commons Attribution licence (CC BY 4.0) and changed for this game.</p>';
   for (const b of $('opts').querySelectorAll('[data-k]')) b.onclick = () => {
     const k = b.dataset.k, v = rows.find(r => r[0] === k)[2][b.dataset.i][0]; if (k === 'full') fullscreen(v); else OPT[k] = v;
-    if (k === 'gfx') applyGfx(); if (k === 'view') { cam.mode = v; cam.cut = true; G.dirty = true; } if (k === 'sound') { SND.on = v; if (v) SND.wake(); else SND.sleep(); } if (k === 'steer' || k === 'gas' || k === 'gears') dressPads(); if (G.R && !G.R.attract) { G.R.aids = AIDS[OPT.aids]; G.R.manual = OPT.gears === 'manual'; } SND.tick(); save(); for (const c of b.parentElement.children) c.setAttribute('aria-pressed', c === b);
+    if (k === 'gfx') applyGfx(); if (k === 'view') { cam.mode = v; cam.cut = true; G.dirty = true; } if (k === 'sound') { SND.on = v; if (v) SND.wake(); else SND.sleep(); } if (k === 'steer' && v === 'tilt') tiltOn(ok => { if (!ok) noTilt(); }); if (k === 'steer' || k === 'gas' || k === 'gears') dressPads(); if (G.R && !G.R.attract) { G.R.aids = AIDS[OPT.aids]; G.R.manual = OPT.gears === 'manual'; } SND.tick(); save(); for (const c of b.parentElement.children) c.setAttribute('aria-pressed', c === b);
   };
   backTo = document.activeElement; show($('set'), true); $('menu').inert = $('pause').inert = true; $('bShut').focus({ preventScroll: true });
 }
 function shut() { SND.tick(); show($('set'), false); $('menu').inert = $('pause').inert = false; if (backTo && backTo.focus) backTo.focus({ preventScroll: true }); }
 $('bShut').onclick = shut;
 function fullscreen(on) { const d = document, el = d.documentElement; try { const p = on ? (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI: 'hide' }) : (d.exitFullscreen || d.webkitExitFullscreen).call(d); if (p && p.then) p.then(() => { if (on && screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape'); }).catch(() => {}); } catch (e) { /* not offered here */ } }
-function dressPads() { const s = OPT.steer === 'slide'; show($('pL'), !s); show($('pR'), !s); show($('pS'), s); for (const k of ['pU', 'pD']) show($(k), OPT.gears === 'manual'); pad.classList.toggle('auto', OPT.gas === 'auto'); padsAt(); }
+function dressPads() { const s = OPT.steer !== 'buttons'; $('pS').firstElementChild.textContent = OPT.steer === 'tilt' ? 'Turn the phone like a wheel' : 'Slide to steer'; $('pS').classList.toggle('tilt', OPT.steer === 'tilt'); show($('pL'), !s); show($('pR'), !s); show($('pS'), s); for (const k of ['pU', 'pD']) show($(k), OPT.gears === 'manual'); pad.classList.toggle('auto', OPT.gas === 'auto'); padsAt(); }
 
 /* ---- garage: look at the car from every side, pick the body and the paint ---- */
 const spin = { a: 2.5, v: .22, x: 0, y: .2, on: false };
@@ -2326,7 +2353,7 @@ function showroom(dt) { const c = G.R.me; if (!spin.on) { spin.a += spin.v * dt;
 
 /* ---- a race from start to finish ---- */
 async function startRace() {
-  if (G.busy) return; G.busy = true; SND.wake(); SND.tick(); if (document.activeElement) document.activeElement.blur();
+  if (G.busy) return; G.busy = true; SND.wake(); SND.tick(); if (OPT.steer === 'tilt' && isTouch()) tiltOn(ok => { if (!ok) noTilt(); }); if (document.activeElement) document.activeElement.blur();
   if (isTouch() && !navigator.standalone && document.fullscreenEnabled && !document.fullscreenElement) fullscreen(true);
   try { await openCircuit(OPT.circuit); newRace(); } finally { G.busy = false; }
 }
