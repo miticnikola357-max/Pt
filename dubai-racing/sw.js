@@ -1,5 +1,5 @@
 // Keeps the whole game on the device. The first name changes with every new version of the game, the second only with the photographs.
-const NAME = 'dubai-racing-6e5644fe63', PHOTOS = 'dubai-racing-photos-02d2e989df';
+const NAME = 'dubai-racing-35beaa2e32', PHOTOS = 'dubai-racing-photos-58c1fb01de';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(all => Promise.all(all.filter(n => n.startsWith('dubai-racing-') && n !== NAME && n !== PHOTOS).map(n => caches.delete(n)))).then(() => self.clients.claim())));
