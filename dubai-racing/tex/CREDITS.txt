@@ -13,6 +13,26 @@ f_pods3.ktx2
   Licence: Creative Commons Attribution-ShareAlike 2.0, https://creativecommons.org/licenses/by-sa/2.0/
   Changes: straightened, cut to size, sharpened, windows marked. This file stays under the same licence.
 
+f_jbrf.ktx2
+  Made from a photograph by mick62, Flickr, https://www.flickr.com/photos/8509783@N03/5556983098/
+  Licence: Creative Commons Attribution-ShareAlike 2.0, https://creativecommons.org/licenses/by-sa/2.0/
+  Changes: straightened, cut to size, sharpened, made seamless, windows marked. This file stays under the same licence.
+
+f_pinn, f_mhei, f_emaa, f_tan, f_torch, f_teal, f_wind, f_jlta, f_addm, f_park (.ktx2)
+  Made from photographs by marko8904, Flickr
+  https://www.flickr.com/photos/57449260@N00/8207450739/ (f_pinn, f_mhei, f_emaa, f_tan)
+  https://www.flickr.com/photos/57449260@N00/8207451427/ (f_torch, f_teal, f_wind)
+  https://www.flickr.com/photos/57449260@N00/8207453191/ (f_jlta)
+  https://www.flickr.com/photos/57449260@N00/8208542400/ (f_addm)
+  https://www.flickr.com/photos/57449260@N00/8208544484/ (f_park)
+f_crem, f_radi (.ktx2)
+  Made from "2013_03_12_2177" by lam_chihang, Flickr, https://www.flickr.com/photos/12316147@N05/8587551621/
+f_bayc.ktx2
+  Made from "Marina Dubai - Emirados Arabes Unidos by Augusto Janiscki Junior" by AUGUSTO JANISKI JUNIOR, Flickr
+  https://www.flickr.com/photos/61357231@N08/6962891385/
+  Licence of these thirteen: Creative Commons Attribution 2.0, https://creativecommons.org/licenses/by/2.0/
+  Changes: straightened, cut to size, sharpened, made seamless, windows marked.
+
 All other f_*.ktx2 files
   Photographs in the public domain (Wikimedia Commons, by way of the PD12M collection), straightened and cut to size.
   Stone on the shop fronts: ambientCG, CC0.
@@ -26,3 +46,15 @@ sky_*.jpg
 basis.wasm
   Basis Universal texture decoder, Copyright Binomial LLC, Apache License 2.0 (full text in LICENSE-APACHE-2.0.txt)
   https://github.com/BinomialLLC/basis_universal
+
+In the game itself, not in this folder
+  3D cars, Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/), changed for this game:
+  Corolla: "Toyota corolla altis lidar scan" by GoodScan 3D, https://sketchfab.com/3d-models/7e8f01d08cec452ebeb497be54aa91fa
+  Yaris: "Yaris" by fredbotton, https://sketchfab.com/3d-models/0966e7dfb8fa4171a2ede4772eddef58
+  Sunny: "Nissan V16 Taxi Mexico" by mono fumador, https://sketchfab.com/3d-models/a674e2781f874edf90b35ac93a72b011
+  Corolla '90: "TOYOTA COROLLA 90" by kmbawuazo, https://sketchfab.com/3d-models/6699e40b2cab442f9557e19c7d2ea5f6
+  Patrol: "Nissan Patrol LE" by AkaIntensity, https://sketchfab.com/3d-models/bd5e4f12dd9e4bd29224451e61ba5fa1
+  Crown: "Toyota Crown Super Deluxe Mild Hybrid" by Thomas Roland Andrasfi, https://sketchfab.com/3d-models/6e357d856df44d98a615cac1d0c30b56
+  Palms: "Date Palm" by evolveduk, https://sketchfab.com/3d-models/11acf710e6c149daa8d6fb8cdc5d087f, the same licence.
+  Map of Dubai Marina: Copyright OpenStreetMap contributors, Overture Maps Foundation, some outlines from Microsoft.
+  Open Database License 1.0, https://opendatacommons.org/licenses/odbl/1-0/, simplified for this game.
