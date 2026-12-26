@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dubai racing</title>
-<meta name="claude:search" content="An offline 3D racing game set in Dubai, played in landscape. Three circuits: Palm Jumeirah by day, Dubai Marina at night and Sheikh Zayed Road at sunset. The player picks 1 to 50 laps and one of four difficulty levels, then races seven rivals with touch, keyboard or gamepad controls.">
+<meta name="claude:search" content="An offline 3D racing game set in Dubai, played in landscape. Three circuits: Palm Jumeirah by day, Dubai Marina at night and Sheikh Zayed Road at sunset. The player picks 1 to 50 laps, one of four difficulty levels and one of three detailed 3D cars, then races seven rivals with touch, tilt, keyboard or gamepad controls. Realistic driving with gears, ABS, traction control and progressive pedals, live reflections and a 4K graphics option.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d0f">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -949,6 +949,9 @@ void main(){
     c=mix(c,cu*in1,gl); c=mix(c,vec3(.74,.73,.70),clamp(mu,0.,1.)*gl); e=env(R,1.8)*(.16+.75*F)*gl*(1.-clamp(mu,0.,1.))*in1+vec3(1.,.70,.38)*NIGHT*gl*step(.5,fract(h*3.))*.5; c*=1.-.25*lin; }
   else if(m==12){ // clay roof tiles
     float q=length(vP-uCam.xyz),k=clamp(1.5-fwidth(vU.y)*3.2,0.,1.); float u=abs(fract(vU.x/.30)-.5)*2.,v=fract(vU.y/.24); c*=(1.+k*(.34*(.5-u)-.42*smoothstep(.22,.0,v)))*(.78+.40*nz(vP.xz*.35).r)*(.88+.24*hash(floor(vec2(vU.x/.30,vU.y/.24)))); }
+  else if(m==13){ // polished steel with windows in the shape of Arabic script, lit from inside after sunset
+    vec3 t=texture(uAtlas,vU).rgb; float k=smoothstep(.68,.90,t.r); vec3 R=reflect(-V,n); float F=.60+.40*pow(1.-max(dot(n,V),0.),4.); vec3 L=light(vP,n,low),st=vec3(.80,.83,.88)*(env(R,1.1)*F+L*.14);
+    vec3 gl=mix(vec3(.018,.02,.024)+env(R,2.)*.10,vec3(1.,.70,.34)*vE.y*.013,smoothstep(.15,.45,NIGHT)); o=vec4(film(haze(mix(st,gl,k),vP,1.)),1); return; }
   else if(m==6){ vec3 R=reflect(-V,n); float F=.25+.75*pow(1.-max(dot(n,V),0.),4.); vec3 s=length(vP-uCam.xyz)<160.?env(R,2.4):sky(R)*(R.y<0.?.35:1.); vec3 L=light(vP,n,low); o=vec4(film(haze(c*(L*.45+s*(.45+F*.6))+lamp(vP).rgb*low*c*.4,vP,1.)),1); return; }
   else if(m==7){ float y=vU.y, s=fract(vU.x/vE.y); vec3 base=vec3(.62,.61,.58); base*=.8+.3*nz(vU*.07).r; float t=smoothstep(.62,.64,y); c=mix(base,c,t); c=mix(c,vec3(.8),t*step(.5,s)*vE.z); c*=.55+.45*smoothstep(0.,.35,y); }
   else if(m==8){ vec2 q=vU*.05; float a=nz(q+vec2(TIME*.018,TIME*.011)).r,b=nz(q*1.7-vec2(TIME*.014,-TIME*.02)).b; float k=pow(clamp(1.-abs(a-b)*5.,0.,1.),3.); e=vec3(.02,.24,.30)*(.55+.45*a)+vec3(.25,.75,.72)*k*.55; c=vec3(.01,.05,.07); }
@@ -978,7 +981,7 @@ void main(){
   float lf=vE.z/255.,on=mix(step(1.-lf,h),lf,far); vec3 lc=mix(mix(vec3(1.,.55,.22),vec3(1.,.74,.42),fract(h2*9.)),vec3(.62,.80,1.),step(.78,h2))*(.20+.85*h2*h2)*mix(1.,.55+.6*pf.y,det)*(1.-.55*blind);
   if(det>.02){ // a small room behind each window: back wall, side walls, floor and a lit ceiling
     vec3 e0=vec3(-n.z,0.,n.x); e0*=dot(dFdx(vP)*dFdx(vU.x)+dFdy(vP)*dFdy(vU.x),e0)<0.?-1.:1.; vec3 d=vec3(-dot(V,e0),-V.y,max(dot(V,n),.03)); vec2 p=f*cs; float dp=3.2+2.6*h2;
-    vec3 q=vec3(((d.x>0.?cs.x:0.)-p.x)/(abs(d.x)<1e-3?1e-3:d.x),((d.y>0.?cs.y:0.)-p.y)/(abs(d.y)<1e-3?1e-3:d.y),dp/d.z); float s1=min(q.x,min(q.y,q.z)); vec3 hp=vec3(p,0.)+d*s1;
+    vec2 dd=vec2(d.x<0.?min(d.x,-1e-3):max(d.x,1e-3),d.y<0.?min(d.y,-1e-3):max(d.y,1e-3)); vec3 q=vec3(((d.x<0.?0.:cs.x)-p.x)/dd.x,((d.y<0.?0.:cs.y)-p.y)/dd.y,dp/d.z); float s1=min(q.x,min(q.y,q.z)); vec3 hp=vec3(p,0.)+d*s1;
     float sh=s1==q.z?.62+.26*step(.5,fract(hp.x*.42+h*3.))*step(hp.y,cs.y*.55)-.34*step(hp.y,.9)*step(.3,fract(hp.x*.31+h2*5.)):s1==q.y?(d.y>0.?1.05+1.5*smoothstep(.55,.25,length((hp.xz-vec2(cs.x*.5,dp*.5))*vec2(.8,1.))):.34):.50+.10*smoothstep(0.,3.,hp.z);
     sh*=1.12-.10*hp.z; lc*=mix(1.,sh*1.35,det*(1.-blind*.6)); c+=mix(vec3(.20,.17,.14),vC,.4)*sh*(L*.16)*(1.-.8*F)*win*det*(1.-blind*.7); }
   float base=1.-smoothstep(4.6,5.2,vU.y); vec3 shop=vec3(0); if(base>0.){ float k=hash(vec2(floor(vU.x/7.),seed)),q=fract(vU.x/7.),kx=fract(k*7.3); float nx=smoothstep(.03,.05,q)*smoothstep(.97,.95,q);
@@ -1774,7 +1777,7 @@ function museum(W, x, z) { // Museum of the Future: a ring of steel with glowing
   const G = W.G, g = W.g('W', x, z), g2 = W.g('w', x, z), rot = .5, R = ATLAS.script, nu = 40, nv = 18, c = cos(rot), s = sin(rot), Y = G + 37;
   const at = (u, v) => { const cu = cos(u), su = sin(u), tr = 8.5 + 1.8 * cu * .4, rx = 19 + tr * cos(v), ry = 23.5 + tr * cos(v) * 1.08, lx = cu * rx, ly = su * ry, lz = sin(v) * (11 - 2.4 * su); return [x + lx * c - lz * s, Y + ly, z + lx * s + lz * c]; };
   const rows = []; for (let i = 0; i <= nu; i++) { const row = []; for (let j = 0; j <= nv; j++) row.push(at(i / nu * TAU, j / nv * TAU)); rows.push(row); } g.mat(6).col([.80, .83, .87]); sheet(g, rows, null, -1);
-  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const e = .10, q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => { const u = a / nu * TAU, v = b / nv * TAU, p = at(u, v), o = at(u, v + .02), k = at(u + .02, v); const A = [k[0] - p[0], k[1] - p[1], k[2] - p[2]], B = [o[0] - p[0], o[1] - p[1], o[2] - p[2]]; let n = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]]; const l = hypot(...n) || 1; n = n.map(t => t / l); return [p[0] + n[0] * e, p[1] + n[1] * e, p[2] + n[2] * e, n]; }); const u0 = (i % 5) / 5, v0 = (j % 6) / 6, U = t => lerp(R[2], R[0], t), V = t => lerp(R[3], R[1], t); if ((i + j * 3) % 7 === 0) continue; g.mat(9, 115).col([1, 1, 1]); const uv = [[U(u0), V(v0)], [U(u0 + .2), V(v0)], [U(u0 + .2), V(v0 + 1 / 6)], [U(u0), V(v0 + 1 / 6)]], id = q.map((p, k) => g.v(p[0], p[1], p[2], p[3][0], p[3][1], p[3][2], uv[k][0], uv[k][1])); g.quad(...id); }
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const e = .10, q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => { const u = a / nu * TAU, v = b / nv * TAU, p = at(u, v), o = at(u, v + .02), k = at(u + .02, v); const A = [k[0] - p[0], k[1] - p[1], k[2] - p[2]], B = [o[0] - p[0], o[1] - p[1], o[2] - p[2]]; let n = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]]; const l = hypot(...n) || 1; n = n.map(t => t / l); return [p[0] + n[0] * e, p[1] + n[1] * e, p[2] + n[2] * e, n]; }); const u0 = (i % 5) / 5, v0 = (j % 6) / 6, U = t => lerp(R[2], R[0], .004 + t * .992), V = t => lerp(R[3], R[1], .006 + t * .988); g.mat(13, 100).col([1, 1, 1]); const uv = [[U(u0), V(v0)], [U(u0 + .2), V(v0)], [U(u0 + .2), V(v0 + 1 / 6)], [U(u0), V(v0 + 1 / 6)]], id = q.map((p, k) => g.v(p[0], p[1], p[2], p[3][0], p[3][1], p[3][2], uv[k][0], uv[k][1])); g.quad(...id); }
   prism(g2.mat(2).col([.30, .46, .20]), [[0, 38], [2.2, 35], [4.6, 28], [6, 19]].map(([h, r]) => ({ y: G - .3 + h, p: place2(ngon(24, r), x, z) })), { smoothN: true, capCol: [.32, .48, .22] }); W.blocks.push([x, z, 40]); W.light(x, z, 46, [1, .85, .6], .45);
 }
 function frame(W, x, z) { // Dubai Frame
@@ -2429,6 +2432,7 @@ function frame(ts) {
   } else {
     if (G.count > 0) { const n = ceil(G.count * 2); G.count -= dt; if (G.count > 0) { say(n + '', '', 700); chase(R.me, R, dt); render(W, R, G.clock, 0); return; } say(''); }
     R.green = max(0, R.green - dt); advance(R, dt, input); react(R); feel(R.me, dt); hud(dt);
+    if (G.mode === 'race' && R.t > 3 && !G.tipped) { G.tipped = true; if (OPT.guide && (OPT.tips || 0) < 2) { OPT.tips = (OPT.tips || 0) + 1; save(); say('Brake on red', isTouch() ? 'Follow the line. Low on a pedal is gentle, high is full.' : 'Follow the line on the road', 3600); } }
     if (G.mode === 'over') { G.over += dt; if (G.over < 1.1) chase(R.me, R, dt); else orbit(R.me, G.clock); if (G.over > 3 && ($('done').hidden || (G.tick = (G.tick || 0) + dt) > .5)) { G.tick = 0; const first = $('done').hidden; results(); if (first) { show($('hud'), false); show($('done'), true); if (!isTouch()) $('dAgain').focus({ preventScroll: true }); } } } else { chase(R.me, R, dt); pace(raw); }
   }
   carEffects(R, W, dt); SND.level = G.mode === 'over' ? .45 : 1; SND.frame(R, W, dt); render(W, R, G.clock, dt); G.dirty = false;
