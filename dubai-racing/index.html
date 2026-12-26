@@ -1351,7 +1351,7 @@ async function fileBytes(name) {
   const r = await fetch('tex/' + name); if (!r.ok) throw new Error(name + ': ' + r.status); return new Uint8Array(await r.arrayBuffer());
 }
 let basisJob = null;
-const basis = () => basisJob ||= (async () => { const B = await BASIS({ wasmBinary: await fileBytes('basis.wasm') }); B.initializeBasis(); return B; })();
+const basis = () => basisJob ||= (async () => { const B = await BASIS({ wasmBinary: await fileBytes('basis.wasm') }); B.initializeBasis(); return B; })().catch(e => { basisJob = null; throw e; }); // a failed download may be tried again
 function photoFormat() {
   const x = n => gl.getExtension(n); let e;
   if (e = x('WEBGL_compressed_texture_astc')) return { gl: e.COMPRESSED_RGBA_ASTC_4x4_KHR, b: 10 };
@@ -1397,19 +1397,28 @@ async function paneNumbers(names) {
 async function picture(bytes, type) { const url = URL.createObjectURL(new Blob([bytes], { type })), im = new Image(); try { await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error('picture')); im.src = url; }); return im; } finally { URL.revokeObjectURL(url); } }
 /* Loads everything one circuit needs. Without it the game still runs, with drawn buildings instead of photographed ones. */
 async function loadPhotos(id, tell = () => {}) {
-  if (PHOTO.on && PHOTO.id === id) return true;
-  try {
-    PHOTO.plain = !canUnpack(); if (!PHOTO.fmt) PHOTO.fmt = PHOTO.plain ? { gl: gl.RGBA8, raw: true } : photoFormat(); const skip = GFX.quality === 'low' || PHOTO.less || PHOTO.fmt.raw ? 1 : 0, big = !GFX.phone && !skip && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192 && !document.getElementById('tex/basis.wasm'), names = PHOTO_SETS[id];
-    if (PHOTO.gc && PHOTO.skip !== skip) { gl.deleteTexture(PHOTO.gc); gl.deleteTexture(PHOTO.gn); PHOTO.gc = PHOTO.gn = null; } PHOTO.skip = skip;
-    const first = !PHOTO.gc, all = names.length + (first ? GROUNDS * 2 : 0) + 2; let done = 0; const step = () => tell(++done / all), rest = () => new Promise(r => setTimeout(r)); tell(0); if (!PHOTO.plain) await basis(); step(); const finer = t => { if (PHOTO.plain) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); } };
-    if (first) { const c = layered(1024, 1024, GROUNDS, skip, 12), n = layered(1024, 1024, GROUNDS, skip, 6); for (let i = 0; i < GROUNDS; i++) { const k = String(i).padStart(2, '0'); await photoLayer(c, i, `gc${k}.ktx2`, skip); step(); await photoLayer(n, i, `gn${k}.ktx2`, skip); step(); await rest(); } finer(c); finer(n); PHOTO.gc = c; PHOTO.gn = n; }
-    for (const k of ['fac', 'sky', 'ids']) if (PHOTO[k]) gl.deleteTexture(PHOTO[k]); PHOTO.on = false; PHOTO.sky = null; PHOTO.fac = layered(1024, 2048, names.length, skip, 8);
-    PHOTO.info.fill(0); for (let i = 0; i < names.length; i++) { await photoLayer(PHOTO.fac, i, `f_${names[i]}.ktx2`, skip); const t = TILE[names[i]]; PHOTO.info.set([t[0], t[3], t[4], 0], i * 4); step(); await rest(); }
-    finer(PHOTO.fac); PHOTO.ids = await paneNumbers(names); PHOTO.sky = await skyPicture(id, big); step(); PHOTO.names = names; PHOTO.id = id; PHOTO.on = true; if (gl.getError() && gl.isContextLost()) throw new Error('graphics context lost');
-  } catch (e) { console.warn('Photographs not available:', e.message); PHOTO.on = false; PHOTO.why = e.message; }
-  return PHOTO.on;
+  if (PHOTO.on && PHOTO.id === id) return true; let why = '';
+  if (PHOTO.plain === undefined) PHOTO.plain = !canUnpack();
+  for (;;) {
+    try { await readPhotos(id, tell); PHOTO.why = ''; return true; } catch (e) {
+      console.warn('Photographs not available:', e.message); why = why || e.message; const lost = gl.isContextLost(); if (!lost) dropPhotos(); PHOTO.on = false;
+      // Packed files refused (a page shared by public link does that): once more with the plain pictures.
+      if (!lost && !PHOTO.plain && !document.getElementById('tex/basis.wasm')) { PHOTO.plain = true; continue; }
+      PHOTO.plain = undefined; PHOTO.why = why; return false;
+    }
+  }
 }
-function forgetPhotos() { for (const k of ['gc', 'gn', 'fac', 'ids', 'sky']) PHOTO[k] = null; PHOTO.fmt = null; PHOTO.on = false; PHOTO.id = ''; } // after the graphics chip has dropped everything
+async function readPhotos(id, tell) {
+  if (!PHOTO.fmt) PHOTO.fmt = PHOTO.plain ? { gl: gl.RGBA8, raw: true } : photoFormat(); const skip = GFX.quality === 'low' || PHOTO.less || PHOTO.fmt.raw ? 1 : 0, big = !GFX.phone && !skip && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192 && !document.getElementById('tex/basis.wasm'), names = PHOTO_SETS[id];
+  if (PHOTO.gc && PHOTO.skip !== skip) { gl.deleteTexture(PHOTO.gc); gl.deleteTexture(PHOTO.gn); PHOTO.gc = PHOTO.gn = null; } PHOTO.skip = skip;
+  const first = !PHOTO.gc, all = names.length + (first ? GROUNDS * 2 : 0) + 2; let done = 0; const step = () => tell(++done / all), rest = () => new Promise(r => setTimeout(r)); tell(0); if (!PHOTO.plain) await basis(); step(); const finer = t => { if (PHOTO.plain) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); } };
+  if (first) { const c = PHOTO.tc = layered(1024, 1024, GROUNDS, skip, 12), n = PHOTO.tn = layered(1024, 1024, GROUNDS, skip, 6); for (let i = 0; i < GROUNDS; i++) { const k = String(i).padStart(2, '0'); await photoLayer(c, i, `gc${k}.ktx2`, skip); step(); await photoLayer(n, i, `gn${k}.ktx2`, skip); step(); await rest(); } finer(c); finer(n); PHOTO.gc = c; PHOTO.gn = n; PHOTO.tc = PHOTO.tn = null; }
+  for (const k of ['fac', 'sky', 'ids']) if (PHOTO[k]) gl.deleteTexture(PHOTO[k]); PHOTO.on = false; PHOTO.sky = null; PHOTO.fac = layered(1024, 2048, names.length, skip, 8);
+  PHOTO.info.fill(0); for (let i = 0; i < names.length; i++) { await photoLayer(PHOTO.fac, i, `f_${names[i]}.ktx2`, skip); const t = TILE[names[i]]; PHOTO.info.set([t[0], t[3], t[4], 0], i * 4); step(); await rest(); }
+  finer(PHOTO.fac); PHOTO.ids = await paneNumbers(names); PHOTO.sky = await skyPicture(id, big); step(); PHOTO.names = names; PHOTO.id = id; PHOTO.on = true; if (gl.getError() && gl.isContextLost()) throw new Error('graphics context lost');
+}
+function dropPhotos() { for (const k of ['gc', 'gn', 'tc', 'tn', 'fac', 'ids', 'sky']) if (PHOTO[k]) gl.deleteTexture(PHOTO[k]); forgetPhotos(); }
+function forgetPhotos() { for (const k of ['gc', 'gn', 'tc', 'tn', 'fac', 'ids', 'sky']) PHOTO[k] = null; PHOTO.fmt = null; PHOTO.on = false; PHOTO.id = ''; } // after the graphics chip has dropped everything
 const layerOf = n => PHOTO.names.indexOf(n);
 /* ============================================================
    5a. MODEL DATA
