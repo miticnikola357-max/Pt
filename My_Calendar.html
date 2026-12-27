@@ -603,6 +603,21 @@
     display: flex; align-items: center; gap: 16px;
   }
   .modal-field.align-top { align-items: flex-start; padding-top: 6px; }
+  /* Name box of a session: the people to pick from, under it as you type */
+  .title-field { align-items: flex-start; }
+  .title-wrap { flex: 1; min-width: 0; }
+  .title-wrap .modal-input { width: 100%; }
+  .title-suggest {
+    margin-top: 6px; max-height: 264px; overflow-y: auto;
+    border: 1px solid #dadce0; border-radius: 8px; background: #fff;
+    box-shadow: 0 2px 6px rgba(60,64,67,0.15);
+  }
+  .title-option { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; cursor: pointer; }
+  .title-option + .title-option { border-top: 1px solid #f1f3f4; }
+  .title-option:hover, .title-option.active { background: #e8f0fe; }
+  .title-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; }
+  .title-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; color: #202124; }
+  .title-price { flex: none; font-size: 13px; color: #5f6368; font-variant-numeric: tabular-nums; }
   .modal-icon {
     color: #5f6368; width: 24px;
     text-align: center; font-size: 18px;
@@ -1928,6 +1943,9 @@
     .color-dot { width: 36px; height: 36px; }
     .day-pill { width: 42px; height: 42px; font-size: 15px; }
     .modal-field { gap: 12px; }
+    .title-option { min-height: 48px; }
+    .title-name { font-size: 17px; }
+    .title-price { font-size: 14px; }
     .time-row input[type="date"], .time-row input[type="time"] { border: 1px solid #dadce0; padding: 6px 10px; border-radius: 8px; }
     .time-row input[type="date"] { flex: 1 0 100%; }
     .time-row input[type="time"] { flex: 1; }
@@ -2858,9 +2876,23 @@
         <button type="button" onclick="copyToNextWeek(editingEventId)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14M13 7l5 5-5 5M21 5v14"/></svg>Next week</button>
         <button type="button" onclick="downloadEventIcs()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>Phone calendar</button>
       </div>
-      <div class="modal-field">
+      <div class="modal-field title-field">
         <span class="modal-icon"></span>
-        <input type="text" class="modal-input" id="eventTitle" placeholder="Add title">
+        <div class="title-wrap">
+          <input type="text" class="modal-input" id="eventTitle" placeholder="Client name or title" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="titleSuggest">
+          <div class="title-suggest" id="titleSuggest" role="listbox" aria-label="People you train" hidden></div>
+        </div>
+      </div>
+
+      <!-- Who the session is with: your saved clients, A to Z -->
+      <div class="modal-field">
+        <span class="modal-icon">&#128100;</span>
+        <select class="modal-select" id="eventClient" aria-label="Client">
+          <option value="">No client</option>
+        </select>
+        <button type="button" class="btn-edit-client" id="editClientBtn" onclick="openClientFromEvent()" style="display:none;" title="Edit this client's packages & finances">
+          &#9998; Edit
+        </button>
       </div>
 
       <div class="modal-field">
@@ -2906,16 +2938,6 @@
           </div>
           <div class="recur-summary" id="recurSummary"></div>
         </div>
-      </div>
-
-      <div class="modal-field">
-        <span class="modal-icon">&#128100;</span>
-        <select class="modal-select" id="eventClient">
-          <option value="">No client</option>
-        </select>
-        <button type="button" class="btn-edit-client" id="editClientBtn" onclick="openClientFromEvent()" style="display:none;" title="Edit this client's packages & finances">
-          &#9998; Edit
-        </button>
       </div>
 
       <!-- Payment row — shown for every session (client or standalone).
@@ -4174,6 +4196,7 @@
     const inPlan = new Set(planRows.map(x => String(x.name || '').trim().toLowerCase()));
     document.getElementById('planNames').innerHTML = clients
       .filter(c => !c.archived && c.name && !inPlan.has(String(c.name).trim().toLowerCase()))
+      .sort(byName)
       .map(c => '<option value="' + escapeHtml(c.name) + '"></option>').join('');
     document.getElementById('planEditModal').classList.add('show');
     setTimeout(() => document.getElementById(r ? 'planPrice' : 'planName').focus(), 50);
@@ -5092,6 +5115,20 @@
     return events.filter(e => e.clientId === clientId && e.status !== 'cancelled' && !e.isReminder).length;
   }
   function getClientById(id) { return clients.find(c => c.id === id); }
+  // Clients in A to Z order, whatever order they were added in
+  const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' });
+  // How a client reads in the client list of a session
+  function clientPickLabel(c) {
+    let info = '';
+    const total = clientTotalSessions(c);
+    if (!clientUsesSimpleRate(c) && total > 0) {
+      const left = Math.max(0, total - getClientUsed(c.id));
+      info = left === 0 ? 'no sessions left' : left + ' of ' + total + ' left';
+    } else if (clientPerSession(c) > 0) {
+      info = 'AED ' + clientPerSession(c).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    }
+    return c.name + (c.archived ? ' (inactive)' : '') + (info ? ' · ' + info : '');
+  }
 
   function updateCurrentPeriod() {
     const start = viewStart();
@@ -5364,8 +5401,8 @@
 
   function renderClients() {
     const list = document.getElementById('clientsList');
-    // Sidebar shows active clients only — archived ones live in the Clients directory
-    const visible = clients.filter(c => !c.archived);
+    // Sidebar shows active clients only, A to Z — archived ones live in the Clients directory
+    const visible = clients.filter(c => !c.archived).sort(byName);
     if (visible.length === 0) {
       list.innerHTML = clients.length === 0
         ? '<div class="empty-clients">No clients yet. Click + to add one.</div>'
@@ -5524,16 +5561,11 @@
   function populateClientDropdown(includeId) {
     const sel = document.getElementById('eventClient');
     let html = '<option value="">No client</option>';
-    // Active clients first. An archived client is only listed if the event
+    // Active clients, A to Z. An archived client is only listed if the event
     // being edited is already assigned to them (so we don't silently unlink).
-    const listed = clients.filter(c => !c.archived || c.id === includeId);
+    const listed = clients.filter(c => !c.archived || c.id === includeId).sort(byName);
     listed.forEach(c => {
-      const total = clientTotalSessions(c);
-      const used = getClientUsed(c.id);
-      const left = Math.max(0, total - used);
-      const warn = left === 0 ? ' (NO SESSIONS LEFT)' : ` (${left} left)`;
-      const arch = c.archived ? ' [inactive]' : '';
-      html += `<option value="${c.id}">${escapeHtml(c.name)}${arch}${warn}</option>`;
+      html += `<option value="${escapeHtml(c.id)}">${escapeHtml(clientPickLabel(c))}</option>`;
     });
     sel.innerHTML = html;
   }
@@ -6940,6 +6972,7 @@
     selectedDays = [];
     userEditedTitle = false;
     document.getElementById('eventModalTitle').textContent = 'New event';
+    closeTitleList();
     document.getElementById('gcalFrom').hidden = true;
     document.getElementById('sessionActions').hidden = true;
     document.getElementById('deleteBtn').style.display = 'none';
@@ -6993,6 +7026,7 @@
     selectedColor = ev.color || '#039be5';
     selectedDays = [];
     userEditedTitle = true; // existing event: don't overwrite title on client change
+    closeTitleList();
     document.getElementById('gcalFrom').hidden = true;
     document.getElementById('sessionActions').hidden = false;
     document.getElementById('eventModalTitle').textContent = ev.seriesId ? 'Edit event (part of series)' : 'Edit event';
@@ -7120,6 +7154,7 @@
 
   function updateReminderMode() {
     const isReminder = document.getElementById('reminderToggle').checked;
+    if (isReminder) closeTitleList(); // a reminder is with no one
     document.getElementById('reminderToggleLabel').classList.toggle('active', isReminder);
     // Hide client + payment + recurrence when in reminder mode
     document.getElementById('eventClient').closest('.modal-field').style.display = isReminder ? 'none' : 'flex';
@@ -7865,23 +7900,178 @@
   });
 
   document.getElementById('eventClient').addEventListener('change', (e) => {
-    const cid = e.target.value;
+    const c = getClientById(e.target.value);
     const titleInput = document.getElementById('eventTitle');
-    // New client picked → drop any manual price so their rate fills in
-    userEditedPrice = false;
-    updatePaymentUI();
-    if (!cid) return;
-    const c = getClientById(cid);
-    if (!c) return;
+    if (!c) {
+      // No client: drop any manual price flag
+      userEditedPrice = false;
+      updatePaymentUI();
+      return;
+    }
     if (!userEditedTitle || titleInput.value.trim() === '') {
       titleInput.value = c.name;
       userEditedTitle = false; // keep auto-fill behavior if they change client again
     }
+    // The price (and colour) of your latest session with them, else their card's
+    usePersonColor(applyPersonPrice(c.name, c), c);
   });
   // Track manual edits to the title so we don't overwrite intentional typing
   document.getElementById('eventTitle').addEventListener('input', () => {
     userEditedTitle = true;
   });
+
+  // =========================================================================
+  // Name box of a session: pick who it's with as you type
+  // =========================================================================
+  // Matching people show under the box, A to Z: your saved clients, and
+  // anyone you've had a paid session with in the last six months. Picking one
+  // puts in their name, links their client card if they have one, and brings
+  // the price of your latest session with them (else their card's rate) and,
+  // for a new session, its colour. Arrow keys and Enter work too.
+  let titleOpen = false, titleAll = false, titleItems = [], titleIdx = -1, titleHide = null;
+
+  function pickPeople() {
+    const people = new Map();
+    clients.forEach(c => {
+      const k = gcalFullKey(c.name);
+      if (!c.archived && k) people.set(k, { name: String(c.name).trim(), client: c });
+    });
+    const since = new Date();
+    since.setMonth(since.getMonth() - 6);
+    const from = fmtDate(since);
+    events.forEach(ev => {
+      if (ev.isReminder || ev.free || !ev.title || !(ev.date >= from) || eventValue(ev) <= 0) return;
+      const card = ev.clientId ? getClientById(ev.clientId) : null;
+      if (card && !card.archived) return; // listed under their card
+      const k = gcalFullKey(ev.title);
+      if (k && !people.has(k)) people.set(k, { name: String(ev.title).trim(), client: null });
+    });
+    return [...people.values()].sort(byName);
+  }
+  // Your latest paid session with this name: up to that day first, then later ones
+  function personLast(name, date) {
+    return gcalHistory(name, date).find(ev => !ev.free && eventValue(ev) > 0) || null;
+  }
+  // The price for a session with them: as in your latest session, else their
+  // card's rate. A price that differs from the card is kept for this session.
+  function applyPersonPrice(name, client) {
+    const date = document.getElementById('eventDate').value || fmtDate(new Date());
+    const last = personLast(name, date);
+    const value = last ? eventValue(last) : 0;
+    const rate = client ? clientPerSession(client) : 0;
+    userEditedPrice = !!client && value > 0 && value !== rate;
+    if (!client || userEditedPrice) document.getElementById('eventPrice').value = value > 0 ? value : '';
+    updatePaymentUI();
+    return last;
+  }
+  const safeColor = c => /^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? c : '#039be5';
+
+  function renderTitleList() {
+    const input = document.getElementById('eventTitle');
+    const box = document.getElementById('titleSuggest');
+    const key = gcalFullKey(input.value);
+    let items = [];
+    if (titleOpen && !document.getElementById('reminderToggle').checked && (key || titleAll)) {
+      items = pickPeople();
+      if (key) items = items.filter(p => {
+        const k = gcalFullKey(p.name);
+        return k.startsWith(key) || k.split(' ').some(w => w.startsWith(key));
+      });
+    }
+    titleItems = items;
+    if (titleIdx >= items.length) titleIdx = -1;
+    const date = document.getElementById('eventDate').value || fmtDate(new Date());
+    box.innerHTML = items.map((p, i) => {
+      const last = personLast(p.name, date);
+      const price = last ? eventValue(last) : (p.client ? clientPerSession(p.client) : 0);
+      const color = safeColor(p.client ? p.client.color : last && last.color);
+      return '<div class="title-option' + (i === titleIdx ? ' active' : '') + '" id="titleOpt' + i + '" role="option" aria-selected="' + (i === titleIdx) + '" data-i="' + i + '">'
+        + '<span class="title-dot" style="background:' + color + '"></span>'
+        + '<span class="title-name">' + escapeHtml(p.name) + '</span>'
+        + (price > 0 ? '<span class="title-price">AED ' + escapeHtml(price.toLocaleString('en-US', { maximumFractionDigits: 2 })) + '</span>' : '')
+        + '</div>';
+    }).join('');
+    box.hidden = !items.length;
+    input.setAttribute('aria-expanded', String(items.length > 0));
+    if (titleIdx >= 0) {
+      input.setAttribute('aria-activedescendant', 'titleOpt' + titleIdx);
+      const el = document.getElementById('titleOpt' + titleIdx);
+      if (el) el.scrollIntoView({ block: 'nearest' });
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
+  }
+  function openTitleList(all) {
+    clearTimeout(titleHide);
+    titleOpen = true;
+    titleAll = !!all;
+    titleIdx = -1;
+    renderTitleList();
+  }
+  function closeTitleList() {
+    clearTimeout(titleHide);
+    titleOpen = false;
+    titleAll = false;
+    titleIdx = -1;
+    renderTitleList();
+  }
+  function pickPerson(p) {
+    if (!p) return;
+    const sel = document.getElementById('eventClient');
+    document.getElementById('eventTitle').value = p.name;
+    userEditedTitle = false; // picking another client later renames it too
+    if (p.client) {
+      if (![...sel.options].some(o => o.value === p.client.id)) populateClientDropdown(p.client.id);
+      sel.value = p.client.id;
+    } else {
+      sel.value = '';
+    }
+    usePersonColor(applyPersonPrice(p.name, p.client), p.client);
+    closeTitleList();
+  }
+  // A new session takes the colour of your latest one with them, else their card's
+  function usePersonColor(last, client) {
+    if (editingEventId) return;
+    selectedColor = safeColor((last && last.color) || (client && client.color));
+    renderColorPicker('colorPicker', selectedColor, function pick(c) {
+      selectedColor = c;
+      renderColorPicker('colorPicker', selectedColor, pick);
+    });
+  }
+  (function wireTitleBox() {
+    const input = document.getElementById('eventTitle');
+    const box = document.getElementById('titleSuggest');
+    input.addEventListener('input', () => {
+      if (input.value.trim()) openTitleList(false);
+      else closeTitleList();
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!titleOpen) openTitleList(!input.value.trim());
+        const n = titleItems.length;
+        if (!n) return;
+        e.preventDefault();
+        titleIdx = e.key === 'ArrowDown' ? (titleIdx + 1) % n : (titleIdx <= 0 ? n - 1 : titleIdx - 1);
+        renderTitleList();
+      } else if (e.key === 'Enter' && titleItems.length && titleIdx >= 0) {
+        e.preventDefault();
+        pickPerson(titleItems[titleIdx]);
+      } else if (e.key === 'Escape' && titleItems.length) {
+        e.preventDefault();
+        e.stopPropagation(); // close the list, not the window
+        closeTitleList();
+      }
+    });
+    input.addEventListener('blur', () => {
+      clearTimeout(titleHide);
+      titleHide = setTimeout(closeTitleList, 250);
+    });
+    box.addEventListener('mousedown', e => e.preventDefault()); // typing stays in the box
+    box.addEventListener('click', e => {
+      const o = e.target.closest('.title-option');
+      if (o) pickPerson(titleItems[Number(o.dataset.i)]);
+    });
+  })();
 
   // =========================================================================
   // Zoom: how tall one hour is. "Full day" fits 5 AM to 10 PM on the screen and
